@@ -292,12 +292,24 @@ function GamePanel({ game, settings, publishedTeams, active, onNavigate }) {
     </div>;
 }
 
+function TeamEmblem({ team, preview }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [team.logoUrl]);
+
+  return <div className="team-emblem">
+    {preview ? <span className="team-sample-emblem" aria-hidden="true">{team.name.split(' ').map((word) => word[0]).join('')}</span>
+      : team.logoUrl && !failed
+        ? <img className="team-emblem-logo" src={team.logoUrl} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+        : <Crest className="team-emblem-fallback" />}
+  </div>;
+}
+
 function TeamTrack({ game, teams, preview, reduced }) {
   const track = useRef(null);
   const firstList = useRef(null);
   const [size, setSize] = useState({ list: 0, viewport: 0 });
   const overflowing = size.list > size.viewport + 2;
-  const looping = !reduced && teams.length > 1 && size.list > 0;
+  const looping = !reduced && teams.length > 1 && overflowing;
   const copies = looping ? Math.ceil(size.viewport / size.list) : 0;
   const visible = useInView(track, looping);
 
@@ -327,10 +339,7 @@ function TeamTrack({ game, teams, preview, reduced }) {
     return <ul key={copy} ref={copy === 0 ? firstList : undefined} className="team-tiles" role="list"
       aria-hidden={copy ? true : undefined} aria-label={copy ? undefined : game.name + (preview ? ' sample teams' : ' registered teams')}>
       {teams.map((team) => <li key={team.id}>
-        <div className="team-emblem">
-          {preview ? <span className="team-sample-emblem" aria-hidden="true">{team.name.split(' ').map((word) => word[0]).join('')}</span>
-            : team.logoUrl ? <img src={team.logoUrl} alt="" loading="lazy" /> : <Crest />}
-        </div>
+        <TeamEmblem team={team} preview={preview} />
         <h4>{team.name}</h4>
       </li>)}
     </ul>;
