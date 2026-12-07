@@ -346,7 +346,7 @@
 .lineup-empty p { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 13px; }
 .lineup-empty svg { width: 23px; flex: 0 0 23px; color: var(--accent); }
 .lineup-empty .guide-link { min-height: 44px; }
-.team-track { --team-gap: clamp(12px, 2.2vw, 25px); padding: 8px 0; }
+.team-track { --team-gap: clamp(16px, 2.2vw, 25px); padding: 8px 0; }
 .team-track[data-loop="false"] { overflow: auto hidden; overscroll-behavior-inline: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
 .team-track::-webkit-scrollbar { display: none; }
 .team-track[data-loop="true"] {
@@ -355,7 +355,7 @@
 }
 .team-belt { display: flex; width: max-content; }
 .team-tiles { position: relative; display: flex; flex: none; width: max-content; gap: var(--team-gap); margin: 0; padding: 0 var(--team-gap) 0 0; list-style: none; }
-.team-tiles li { display: grid; align-content: start; justify-items: center; width: clamp(105px, 13vw, 149px); scroll-snap-align: start; text-align: center; }
+.team-tiles li { display: grid; align-content: start; justify-items: center; width: clamp(128px, 12vw, 148px); scroll-snap-align: start; text-align: center; }
 @media (prefers-reduced-motion: no-preference) {
   .team-track[data-loop="true"] .team-belt { animation: team-loop var(--team-duration) linear infinite paused; }
   .team-track[data-active="true"] .team-belt { animation-play-state: running; }
@@ -365,17 +365,17 @@
 }
 @keyframes team-loop { to { transform: translate3d(var(--team-cycle), 0, 0); } }
 .team-emblem {
-  display: grid; place-items: center; width: clamp(64px, 8vw, 94px); aspect-ratio: 1; padding: 12px;
-  color: var(--accent); border: 1px solid var(--rule); border-radius: 24%;
-  background: linear-gradient(145deg, var(--surface), var(--surface-tint));
-  box-shadow: inset 0 1px color-mix(in srgb, var(--accent) 18%, transparent), 0 6px 15px var(--ui-shadow);
-  transition: transform .25s ease, border-color .25s ease;
+  position: relative; overflow: hidden;
+  display: grid; place-items: center; width: clamp(76px, 8vw, 100px); aspect-ratio: 1;
+  color: var(--accent); border-radius: 14px;
+  background: var(--scene-base);
+  transition: transform .25s ease;
 }
-.team-tiles li:hover .team-emblem { transform: translateY(-3px); border-color: var(--control-line); }
-.team-emblem svg, .team-emblem img { width: 100%; height: 100%; object-fit: contain; }
+.team-tiles li:hover .team-emblem { transform: translateY(-3px); }
+.team-emblem-logo { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.team-emblem-fallback { width: 44%; height: 58%; }
 .team-sample-emblem {
   display: grid; place-items: center; width: 100%; height: 100%;
-  border-radius: 32%;
   background: linear-gradient(150deg, var(--sample-emblem-accent, var(--palette-mid)), var(--scene-depth));
   color: var(--ivory);
   font: 400 clamp(15px, 2vw, 23px)/1 var(--display);
@@ -383,7 +383,15 @@
 }
 .team-tiles li:nth-child(3n + 2) { --sample-emblem-accent: var(--palette-deep); }
 .team-tiles li:nth-child(3n + 3) { --sample-emblem-accent: color-mix(in srgb, var(--palette-soft), var(--scene-depth) 50%); }
-.team-tiles h4 { margin: 10px 0 0; font-size: clamp(14px, 1.65vw, 18px); line-height: 1.2; overflow-wrap: anywhere; }
+.team-tiles h4 {
+  max-width: 100%; margin: 11px 0 0;
+  font: 750 clamp(12px, 1.15vw, 14px)/1.45 var(--body);
+  text-wrap: balance; overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  .team-emblem { transition: none; }
+  .team-tiles li:hover .team-emblem { transform: none; }
+}
 .rules-columns, .contact-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(19px,4vw,48px); }
 .rules-columns article, .contact-columns article { padding: 19px 0; border-top: 1px solid var(--rule); }
 .rules-columns ul { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; color: var(--muted); font-size: 14px; line-height: 1.7; }
