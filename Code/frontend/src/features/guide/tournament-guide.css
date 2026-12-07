@@ -179,7 +179,7 @@
   --timeline-gap: clamp(8px, 1.3vw, 14px);
   --timeline-segment: 1050ms;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--milestone-count), minmax(0, 1fr));
   margin: 0;
   padding: 0;
   list-style: none;
@@ -187,6 +187,7 @@
 .timeline-step {
   --milestone-delay: calc(var(--timeline-segment) * var(--milestone-index));
   position: relative;
+  min-width: 0;
   display: grid;
   align-content: start;
   gap: 13px;
@@ -213,8 +214,8 @@
   background: var(--accent);
   transform-origin: left;
 }
-.timeline-milestone h3 { margin: 0 0 7px; font-size: clamp(22px, 2.7vw, 37px); line-height: 1.12; }
-.timeline-milestone p { margin: 0; max-width: 40ch; color: var(--muted); font-size: clamp(13px, 1.35vw, 16px); line-height: 1.6; }
+.timeline-milestone h3 { margin: 0 0 9px; font-size: clamp(23px, 2.4vw, 32px); line-height: 1.15; text-wrap: balance; }
+.timeline-milestone p { margin: 0; max-width: 40ch; color: var(--muted); font-size: clamp(13px, 1.15vw, 15px); line-height: 1.6; }
 .timeline-milestone .timeline-date { margin-bottom: 6px; color: var(--accent); font-size: clamp(11px, 1.15vw, 13px); font-weight: 750; }
 @media (prefers-reduced-motion: no-preference) {
   .timeline-steps[data-started="false"] .timeline-connector::after { transform: scaleX(0); }
@@ -563,6 +564,16 @@ a.rulebook-card .rulebook-status { color: var(--accent); }
   }
 }
 @keyframes page-reveal { from { opacity: .4; transform: translateY(17px); } to { opacity: 1; transform: none; } }
+@media (max-width: 900px) {
+  .timeline-steps { grid-template-columns: minmax(0, 1fr); }
+  .timeline-step { grid-template-columns: var(--timeline-node) minmax(0, 1fr); padding: 0 0 27px; }
+  .timeline-step:last-child { padding-bottom: 0; }
+  .timeline-connector {
+    inset: calc(var(--timeline-node) + var(--timeline-gap)) auto var(--timeline-gap) calc(var(--timeline-node) / 2);
+    width: 1px; height: auto;
+  }
+  .timeline-connector::after { transform-origin: top; }
+}
 @media (max-width: 760px) {
   .prize-breakdown { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .prize-breakdown > div:nth-child(odd) { border-left: 0; }
@@ -580,18 +591,10 @@ a.rulebook-card .rulebook-status { color: var(--accent); }
   }
   .victory-stage { width: min(100%, 420px); --confetti-drop: clamp(195px, 68vw, 380px); }
   .guide-prizes .guide-heading { text-align: center; }
-  .timeline-steps { grid-template-columns: minmax(0, 1fr); }
-  .timeline-step { grid-template-columns: var(--timeline-node) minmax(0, 1fr); padding: 0 0 23px; }
-  .timeline-step:last-child { padding-bottom: 0; }
-  .timeline-connector {
-    inset: calc(var(--timeline-node) + var(--timeline-gap)) auto var(--timeline-gap) calc(var(--timeline-node) / 2);
-    width: 1px; height: auto;
-  }
-  .timeline-connector::after { transform-origin: top; }
   .rulebooks { grid-template-columns: minmax(0, 1fr); }
   .site-footer { scroll-margin-top: 69px; }
 }
-@media (max-width: 650px) and (prefers-reduced-motion: no-preference) {
+@media (max-width: 900px) and (prefers-reduced-motion: no-preference) {
   .timeline-steps[data-started="false"] .timeline-connector::after { transform: scaleY(0); }
   .timeline-steps[data-started="true"] .timeline-connector::after { animation-name: timeline-travel-down; }
 }
