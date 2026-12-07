@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { contacts, event, games, previewTeams } from '../../content/event.js';
-import { countdownAt, deadlineTime, formatEventClock, formatEventDate, formatEventTime, millisecondsPerMinute } from '../../shared/countdown.js';
+import { countdownAt, deadlineTime, formatEventDate, formatEventTime, millisecondsPerMinute } from '../../shared/countdown.js';
 import { perPersonFee, registrationFeeLabel, registrationId, teamRules, teamSizeSummary } from '../registration/registration.js';
 import DownloadIcon from '../../shared/DownloadIcon.jsx';
 import GameArtwork from '../../shared/GameArtwork.jsx';
@@ -164,6 +164,7 @@ function PrizePool({ active, reduced }) {
 const milestoneIcons = {
   'registration-opens': 'M12 5v14m-7-7h14M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z',
   'registration-closes': 'M12 8v5l3 2m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
+  'online-qualifiers': 'M3 4h18v12H3ZM8 21h8m-4-5v5m-5-13h10',
   'tournament-day': 'M8 4h8v6a4 4 0 0 1-8 0Zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 1h8',
 };
 
@@ -185,7 +186,8 @@ function TournamentTimeline({ reduced, schedule }) {
 
   return <section className="guide-section guide-timeline" id="timeline" tabIndex={-1} aria-labelledby="timeline-title">
     <SectionHeading id="timeline-title" title="Event timeline" />
-    <ol ref={steps} className="timeline-steps" role="list" data-started={started}>
+    <ol ref={steps} className="timeline-steps" role="list" data-started={started}
+      style={{ '--milestone-count': event.milestones.length }}>
       {event.milestones.map((milestone, index) => <li key={milestone.id} className="timeline-step" style={{ '--milestone-index': index }}>
         <span className="timeline-node" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
@@ -198,15 +200,8 @@ function TournamentTimeline({ reduced, schedule }) {
           <p className="timeline-date">{dates[milestone.id]
             ? <time dateTime={dates[milestone.id]}>{milestone.id === 'registration-closes'
               ? formatEventTime(dates[milestone.id]) : formatEventDate(dates[milestone.id])}</time>
-            : 'To be announced'}</p>
-          {milestone.id === 'tournament-day' ? <>
-            <p>{schedule.venue}</p>
-            <p>
-              <time dateTime={schedule.startsAt}>{formatEventClock(schedule.startsAt)}</time>
-              {schedule.endsAt && <> – <time dateTime={schedule.endsAt}>{formatEventClock(schedule.endsAt)}</time></>}
-              {' · Sri Lanka time'}
-            </p>
-          </> : <p>{milestone.description}</p>}
+            : milestone.dateLabel ?? 'To be announced'}</p>
+          <p>{milestone.description}</p>
         </div>
       </li>)}
     </ol>

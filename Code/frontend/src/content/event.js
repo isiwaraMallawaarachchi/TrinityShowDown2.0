@@ -59,7 +59,8 @@ export const event = {
   milestones: [
     { id: 'registration-opens', title: 'Registration opens', description: 'Choose a game and prepare your team entry.' },
     { id: 'registration-closes', title: 'Registration closes', description: 'Submit your final player list and payment proof before the deadline.' },
-    { id: 'tournament-day', title: 'Tournament day' },
+    { id: 'online-qualifiers', title: 'Online qualifiers', dateLabel: 'Schedule to be announced', description: 'Compete online for a place in the on-campus showdown.' },
+    { id: 'tournament-day', title: 'On-campus showdown', description: 'Qualifying teams from each game take the competition to campus.' },
   ],
 };
 
