@@ -11,6 +11,7 @@ import { useSceneJourney } from '../features/journey/useSceneJourney.js';
 import { fetchEvent } from '../shared/api.js';
 import WorldChapter from '../features/journey/WorldChapter.jsx';
 import { NavigationMenu } from './SiteNavigation.jsx';
+import EventNotice from './EventNotice.jsx';
 import '../styles/site.css';
 import '../styles/motion.css';
 
@@ -28,6 +29,7 @@ const aliases = {
   'your-next-chapter': 'prize-pool', 'event': 'about', 'organizers': 'contact',
 };
 export default function App() {
+  const [noticeOpen, setNoticeOpen] = useState(true);
   const [menu, setMenu] = useState(false);
   const [panel, setPanel] = useState(null);
   const [selectedGame, setSelectedGame] = useState(games[0].id);
@@ -35,7 +37,7 @@ export default function App() {
   const world = useRef(null);
   const guide = useRef(null);
   const header = useRef(null);
-  const isModalOpen = menu || Boolean(panel);
+  const isModalOpen = noticeOpen || menu || Boolean(panel);
   const reduced = useReducedPreference();
   const touchJourney = useTouchJourney();
   const variant = useMediaVariant(touchJourney);
@@ -178,8 +180,9 @@ export default function App() {
       </a>
     </>}
     <NavigationMenu open={menu} onClose={() => setMenu(false)} navigate={navigate} links={links} logo={frostedLogo} />
-    <RegistrationPortal game={panel} settings={eventData?.games?.[panel?.id]} institutions={eventData?.institutions}
+    <RegistrationPortal game={noticeOpen ? null : panel} settings={eventData?.games?.[panel?.id]} institutions={eventData?.institutions}
       onClose={closePortal} />
+    <EventNotice open={noticeOpen} onClose={() => setNoticeOpen(false)} />
     <PointerReticle enabled={!inGuide && !reduced && !isModalOpen} />
   </>;
 }
