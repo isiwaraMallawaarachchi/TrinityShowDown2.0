@@ -379,4 +379,22 @@ test('captain and organizer APIs share durable, private submissions and publish 
     await stop();
     await new Promise(resolve => sink.server.close(resolve));
   }
+
+  await t.test('the extended deadline is returned for all four games and is safe to apply twice', async () => {
+    const before = await (await request('public/event')).json();
+    const extend = await readFile(new URL('../../database/extend_registration_deadline.sql', import.meta.url), 'utf8');
+    await db.exec('RESET ROLE');
+    await db.exec(extend);
+    await db.exec(extend);
+    await db.exec('SET ROLE trinity_test_api');
+
+    const updated = await (await request('public/event')).json();
+    for (const game of Object.keys(before.games)) {
+      assert.equal(updated.games[game].closesAt, '2026-12-12T18:29:00.000Z');
+      assert.deepEqual(
+        { ...updated.games[game], closesAt: before.games[game].closesAt, open: before.games[game].open },
+        before.games[game],
+      );
+    }
+  });
 });
