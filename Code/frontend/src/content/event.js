@@ -7,6 +7,7 @@ export const games = [
     title: ['Call of Duty:', 'Mobile'],
     genre: 'Tactical shooter',
     teamSlots: 16,
+    prizePool: 'Rs. 35,000',
     format: 'Knockout',
     teaser: 'Take the objective with quick calls, clean rotations and teamwork under pressure.',
   },
@@ -18,6 +19,7 @@ export const games = [
     title: ['PUBG', 'Mobile'],
     genre: 'Battle royale',
     teamSlots: 20,
+    prizePool: 'Rs. 35,000',
     format: 'Battle Royale',
     teaser: 'Pick your drop. Hold your ground. Make the last circle count.',
   },
@@ -29,6 +31,7 @@ export const games = [
     title: ['Mobile Legends:', 'Bang Bang'],
     genre: 'MOBA',
     teamSlots: 16,
+    prizePool: 'Rs. 35,000',
     format: 'Knockout',
     teaser: 'Draft your lineup, control the map and turn a single fight into a victory.',
   },
@@ -40,12 +43,14 @@ export const games = [
     title: ['Clash of', 'Clans'],
     genre: 'Strategy',
     teamSlots: 32,
+    prizePool: 'Rs. 35,000',
     format: 'Knockout',
     teaser: 'Read the defenses, plan the attack and make every troop count.',
   },
 ];
 
 export const event = {
+  prizePool: 'Rs. 140,000',
   startsAt: '2026-12-19T09:00:00+05:30',
   endsAt: '2026-12-19T18:00:00+05:30',
   venue: 'University of Moratuwa',

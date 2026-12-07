@@ -149,13 +149,13 @@ function PrizePool({ active, reduced }) {
       </div>
       <div className="prize-hero-copy">
         <SectionHeading id="prize-pool-title" title="Grand prize pool" />
-        <p className="grand-prize">{event.prizePool ?? 'To be announced'}</p>
+        <p className="grand-prize">{event.prizePool}</p>
       </div>
     </div>
     <dl className="prize-breakdown" aria-label="Prize pools by game">
       {games.map((game) => <div key={game.id}>
         <dt>{game.name}</dt>
-        <dd>{game.prizePool ?? 'To be announced'}</dd>
+        <dd>{game.prizePool}</dd>
       </div>)}
     </dl>
   </section>;
