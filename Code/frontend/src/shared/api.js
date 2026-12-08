@@ -1,5 +1,5 @@
 export async function fetchEvent(signal) {
-  const response = await fetch('/api/public/event', { signal });
+  const response = await fetch('/api/public/event', { signal, cache: 'no-store' });
   if (!response.ok) throw new Error('The registration service is unavailable.');
   return response.json();
 }
