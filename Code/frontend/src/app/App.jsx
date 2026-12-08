@@ -49,18 +49,30 @@ export default function App() {
   useEffect(() => {
     let controller;
     function update() {
-      if (document.hidden) return;
-      controller?.abort();
-      controller = new AbortController();
-      fetchEvent(controller.signal).then(setEventData).catch(() => {});
+      if (document.hidden || (controller && !controller.signal.aborted)) return;
+      const request = new AbortController();
+      controller = request;
+      fetchEvent(request.signal).then((data) => {
+        if (!request.signal.aborted) setEventData(data);
+      }).catch(() => {}).finally(() => {
+        if (controller === request) controller = null;
+      });
+    }
+    function visibilityChanged() {
+      if (document.hidden) controller?.abort();
+      else update();
     }
     update();
-    const timer = setInterval(update, 30_000);
+    const timer = setInterval(update, 10_000);
     window.addEventListener('focus', update);
+    window.addEventListener('online', update);
+    document.addEventListener('visibilitychange', visibilityChanged);
     return () => {
       controller?.abort();
       clearInterval(timer);
       window.removeEventListener('focus', update);
+      window.removeEventListener('online', update);
+      document.removeEventListener('visibilitychange', visibilityChanged);
     };
   }, []);
 

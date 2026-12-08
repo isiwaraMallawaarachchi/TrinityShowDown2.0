@@ -309,7 +309,7 @@ function TeamTrack({ game, teams, preview, reduced }) {
   const firstList = useRef(null);
   const [size, setSize] = useState({ list: 0, viewport: 0 });
   const overflowing = size.list > size.viewport + 2;
-  const looping = !reduced && teams.length > 1 && overflowing;
+  const looping = !reduced && size.list > 0;
   const copies = looping ? Math.ceil(size.viewport / size.list) : 0;
   const visible = useInView(track, looping);
 
