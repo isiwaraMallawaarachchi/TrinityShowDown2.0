@@ -105,7 +105,7 @@
 .entry-payment-total dd small { color: inherit; font-weight: 700; }
 .entry-payment-note { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--rule); color: var(--muted); font-size: 13px; line-height: 1.5; }
 .entry-receipt strong { overflow-wrap: anywhere; }
-.entry-submit-error { color: var(--ink); border-left: 3px solid #c96c62; padding-left: 10px; }
+.entry-submit-error { color: var(--ink); border-left: 3px solid #c96c62; padding-left: 10px; overflow-wrap: anywhere; }
 .entry-file input { font-size: 12px; padding: 7px; border-style: dashed; }
 .entry-file input::file-selector-button { border: 1px solid var(--control-line); border-radius: 2px; padding: 6px; margin-right: 7px; background: var(--surface-tint); color: var(--ink); font: 700 12px var(--body); cursor: pointer; }
 .entry-file small { color: var(--muted); font-weight: 400; font-size: 11px; }
