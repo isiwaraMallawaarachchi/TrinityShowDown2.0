@@ -107,7 +107,7 @@ test('captain and organizer APIs share durable, private submissions and publish 
   await db.exec(grants.replaceAll(':"runtime_role"', 'trinity_test_api'));
   await db.exec('SET ROLE trinity_test_api');
   const apiDb = { query: db.query.bind(db), connect: async () => ({ query: db.query.bind(db), release() {} }) };
-  const config = { edition: 'trinity-showdown', registrationEnabled: true, allowedOrigins: [] };
+  const config = { edition: 'trinity-showdown', registrationEnabled: true, allowedOrigins: [], registrationLog() {} };
   const server = createApp(apiDb, config).listen(0, '127.0.0.1');
   t.after(() => new Promise(resolve => server.close(resolve)));
   await once(server, 'listening');

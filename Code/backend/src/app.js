@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { HttpError } from './http.js';
 import { organizerRoutes } from './organizers.js';
 import { publicRoutes } from './registration.js';
+import { registrationDiagnostics } from './registration-diagnostics.js';
 
 const organizerUi = fileURLToPath(new URL('../../organizer-frontend/', import.meta.url));
 const publicUi = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));
@@ -19,6 +20,7 @@ export function createApp(db, config) {
     });
     next();
   });
+  app.use(registrationDiagnostics(config));
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (req.method === 'POST' && !config.allowedOrigins.includes(req.get('Origin'))) {
@@ -47,10 +49,11 @@ export function createApp(db, config) {
     next();
   }, express.static(organizerUi));
   app.use(express.static(publicUi));
-  app.use((error, _req, res, next) => {
-    if (res.headersSent) return next(error);
+  app.use((error, req, res, next) => {
     const status = error instanceof HttpError || [400, 413, 415].includes(error.status) ? error.status : 500;
-    if (status === 500) console.error('Request failed', error.code ?? error.name);
+    req.registrationTrace?.failure(error, status);
+    if (res.headersSent) return next(error);
+    if (status === 500 && !req.registrationTrace) console.error('Request failed', error.code ?? error.name);
     const publicErrors = {
       400: 'The request is invalid.', 413: 'The request is too large.', 415: 'This request format is unsupported.',
     };
