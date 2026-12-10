@@ -32,3 +32,14 @@ The [workflow](../../.github/workflows/deploy.yml) checks pull requests. When `A
 Check **Deploy to Azure** in the Actions run. The release script restores the previous release if the health check fails. Apply new database migrations separately.
 
 For an existing database, back it up and apply [migration 003](../database/migrations/003_team_players.sql) with the database owner as part of deploying the release that uses `trinity.team_players`. Schedule the migration and release together during maintenance so the previous backend stops serving requests before the table names change. Rolling back to a release that uses the previous database names also requires restoring a compatible database.
+
+## Registration diagnostics
+
+Watch upload events in the server's SSH terminal, or find an attempt using the support reference shown in the form's error:
+
+```bash
+sudo journalctl -u trinity -f -o cat --grep='registration_'
+sudo journalctl -u trinity --since '1 hour ago' --no-pager -o cat --grep='SUPPORT_REFERENCE'
+```
+
+Logs use UTC timestamps. `registration_saved` confirms a database commit; `registration_response_finished` only confirms the server finished writing its response. Browser reports distinguish timeouts and network errors. Logs include sizes, stages and error codes, without form values, filenames or image contents.

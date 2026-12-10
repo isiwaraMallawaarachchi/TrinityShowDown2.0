@@ -8,6 +8,7 @@ import { rulebookUpdateNotice } from '../../shared/rulebook-status.mjs';
 import { transaction } from './database.js';
 import { email, HttpError, isUuid, sendMedia, text } from './http.js';
 import { bundledRulebook, bundledRulebookSettings } from './rulebooks.js';
+import { receivedUpload, recordClientUpload, uploadField } from './registration-diagnostics.js';
 
 const FORM_SELECT = `
   SELECT eg.id AS edition_game_id, g.slug, eg.registration_opens_at, eg.registration_closes_at,
@@ -50,18 +51,24 @@ function phone(value, label) {
   return number;
 }
 
-async function readImage(file, field, requestId, displayLogo = false) {
+async function readImage(file, field, requestId, displayLogo = false, trace) {
+  trace?.set({ phase: 'validating_image', field: uploadField(field) });
   if (!file?.size) throw new HttpError(400, `Attach a JPEG, PNG or WebP for ${field}.`);
   const key = `entries/${requestId}/${field}-${createHash('sha256').update(file.buffer).digest('hex')}`;
+  let metadata;
+  let reason = 'decode_error';
   try {
     const header = file.buffer;
     const jpeg = header.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
     const png = header.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
     const webp = header.toString('ascii', 0, 4) === 'RIFF' && header.toString('ascii', 8, 12) === 'WEBP';
-    if (!jpeg && !png && !webp) throw Error();
+    if (!jpeg && !png && !webp) { reason = 'invalid_signature'; throw Error(); }
     const image = sharp(file.buffer, { limitInputPixels: 4096 * 4096, failOn: 'warning' });
-    const { format, width, height, pages } = await image.metadata();
-    if (!Object.hasOwn(mediaTypes, format) || width > 4096 || height > 4096 || (pages ?? 1) > 1) throw Error();
+    metadata = await image.metadata();
+    const { format, width, height, pages } = metadata;
+    if (!Object.hasOwn(mediaTypes, format)) { reason = 'unsupported_format'; throw Error(); }
+    if (width > 4096 || height > 4096) { reason = 'dimensions_exceeded'; throw Error(); }
+    if ((pages ?? 1) > 1) { reason = 'animated_image'; throw Error(); }
     const media = [{ key, type: mediaTypes[format], buffer: file.buffer }];
     if (displayLogo) {
       const buffer = await image.rotate().resize(512, 512, { fit: 'inside', withoutEnlargement: true }).webp().toBuffer();
@@ -70,12 +77,18 @@ async function readImage(file, field, requestId, displayLogo = false) {
       await image.stats();
     }
     return media;
-  } catch {
+  } catch (error) {
+    trace?.log('registration_image_failed', {
+      field: uploadField(field), bytes: file.size, reason: /pixel limit/i.test(error.message) ? 'pixel_limit' : reason,
+      width: metadata?.width ?? null, height: metadata?.height ?? null,
+      format: metadata?.format && Object.hasOwn(mediaTypes, metadata.format) ? metadata.format : null,
+      pages: metadata?.pages ?? null,
+    }, 'warn');
     throw new HttpError(400, `Upload a readable, single-frame JPEG, PNG or WebP for ${field}, up to 4096 pixels per side.`);
   }
 }
 
-async function registrationPayload(values, files, form) {
+async function registrationPayload(values, files, form, trace) {
   const { requestId } = values;
   const team = text(values.teamName, 'Team name', 100);
   const captainEmail = email(values['leader.email']);
@@ -90,7 +103,7 @@ async function registrationPayload(values, files, form) {
   const media = [];
   async function attachment(field, displayLogo) {
     uploadFields.add(field);
-    const records = await readImage(byField.get(field), field, requestId, displayLogo);
+    const records = await readImage(byField.get(field), field, requestId, displayLogo, trace);
     media.push(...records);
     return records.map(record => record.key);
   }
@@ -238,20 +251,38 @@ export function publicRoutes(db, config) {
     sendMedia(res, file);
   });
 
+  router.post('/registration-diagnostics/:game', rateLimit({ windowMs: 10 * 60_000, limit: 120 }), (req, res) => {
+    recordClientUpload(config, req);
+    res.status(204).end();
+  });
+
   router.post('/registrations/:game', rateLimit({ windowMs: 10 * 60_000, limit: 12,
-    message: { error: 'Too many registration attempts. Try again in a few minutes.' } }), async (req, res) => {
+    message: { error: 'Too many registration attempts. Try again in a few minutes.' },
+    handler(req, res, _next, options) {
+      req.registrationTrace?.failure(new HttpError(429, options.message.error));
+      res.status(429).json(options.message);
+    } }), async (req, res) => {
+    const trace = req.registrationTrace;
+    trace?.stage('admission', { activeUploads, uploadLimit: 2 });
     if (!config.registrationEnabled) throw new HttpError(409, 'Registration is currently closed.');
     if (activeUploads >= 2) throw new HttpError(503, 'The server is busy. Please retry this submission.');
     if (Number(req.get('Content-Length')) > 86 * 1024 * 1024) throw new HttpError(413, 'The upload is too large.');
     activeUploads++;
+    trace?.stage('receiving_files', { activeUploads });
     try {
-      await new Promise((resolve, reject) => upload(req, res, error => error ? reject(error) : resolve()));
+      await new Promise((resolve, reject) => {
+        upload(req, res, error => error ? reject(error) : resolve());
+        trace?.trackBody();
+      });
+      receivedUpload(req);
       const values = req.body ?? {};
       if (!isUuid(values.requestId) || !isUuid(values.formId) || values.rulesAccepted !== 'true') {
         throw new HttpError(400, 'Accept the rulebook and privacy notice before submitting.');
       }
+      trace?.set({ formId: values.formId });
       const university = config.acceptAnyUniversity ? text(values.university, 'University name', 120) : values.university;
       if (!config.acceptAnyUniversity && !isUuid(university)) throw new HttpError(400, 'Select a university from the list.');
+      trace?.stage('checking_form');
       const { rows: [form] } = await db.query(`${FORM_SELECT}
         JOIN trinity.registration_forms f ON f.edition_game_id = eg.id ${FORM_NOTICE}
         WHERE e.slug = $1 AND g.slug = $2 AND f.id = $3 AND ${FORM_SUPPORTED}`, [config.edition, req.params.game, values.formId]);
@@ -262,8 +293,11 @@ export function publicRoutes(db, config) {
         const { rows } = await db.query('SELECT id FROM trinity.institutions WHERE id = $1', [university]);
         if (!rows.length) throw new HttpError(400, 'Select a university from the list.');
       }
-      const { media, payload } = await registrationPayload(values, req.files ?? [], form);
+      trace?.stage('validating_submission');
+      const { media, payload } = await registrationPayload(values, req.files ?? [], form, trace);
+      trace?.stage('database_transaction', { field: null, formId: form.form_id, playerCount: payload.players.length });
       const reference = await transaction(db, async client => {
+        trace?.set({ phase: 'institution_lookup' });
         let institutionId = university;
         if (config.acceptAnyUniversity) {
           const { rows: [created] } = await client.query(`
@@ -274,17 +308,25 @@ export function publicRoutes(db, config) {
           institutionId = institution.id;
         }
         for (const player of payload.players) player.institution_id = institutionId;
+        trace?.set({ phase: 'saving_registration' });
         const { rows: [{ id }] } = await client.query('SELECT trinity.submit_registration($1, $2::jsonb) AS id',
           [values.requestId, JSON.stringify(payload)]);
-        for (const file of media) {
+        for (const [index, file] of media.entries()) {
+          trace?.set({ phase: 'saving_media', mediaIndex: index + 1, mediaCount: media.length });
           await client.query(`INSERT INTO trinity.media (key, registration_id, content_type, bytes)
             VALUES ($1, $2, $3, $4) ON CONFLICT (key) DO NOTHING`, [file.key, id, file.type, file.buffer]);
         }
+        trace?.set({ phase: 'committing_registration' });
         return id;
       });
+      trace?.set({ phase: 'responding', databaseSaved: true, registrationReference: reference });
+      trace?.log('registration_saved');
       const confirmationEmailQueued = config.receiptEmailEnabled !== false && Boolean(config.smtpUrl && config.receiptFrom);
       res.status(201).json({ reference, confirmationEmailQueued });
     } catch (error) {
+      const status = ['23505', '55000', '22023'].includes(error.code) ? 409
+        : error instanceof multer.MulterError ? 400 : error.status ?? 500;
+      trace?.failure(error, status);
       if (error.code === '23505') throw new HttpError(409, 'One or more players already have an active registration for this edition.');
       if (error.code === '55000') throw new HttpError(409, 'Registration is closed for this game.');
       if (error.code === '22023') throw new HttpError(409, 'The form changed or this request was already used with different details.');
@@ -292,6 +334,8 @@ export function publicRoutes(db, config) {
       throw error;
     } finally {
       activeUploads--;
+      trace?.set({ activeUploads });
+      trace?.log('registration_upload_slot_released');
     }
   });
   return router;
