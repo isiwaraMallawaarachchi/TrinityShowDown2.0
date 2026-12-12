@@ -54,6 +54,7 @@ function reviewControls(entry, decide) {
   const section = element('section', undefined, 'decision');
   section.append(element('h3', 'Review decision'));
   if (entry.status === 'submitted') {
+    section.append(element('p', 'Approval checks every player against approved teams in this game. Pending submissions do not reserve players.', 'muted'));
     const approve = element('form');
     const label = element('label', undefined, 'check');
     const check = element('input');
