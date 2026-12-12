@@ -71,7 +71,7 @@ test('bundled rulebooks can be downloaded before registration is configured', as
 test('captain and organizer APIs share durable, private submissions and publish only approved teams', async t => {
   const db = await PGlite.create();
   t.after(() => db.close());
-  for (const file of ['001_initial.sql', '002_media.sql', '003_team_players.sql', '004_player_claims_per_game.sql']) {
+  for (const file of ['001_initial.sql', '002_media.sql', '003_team_players.sql', '004_player_claims_per_game.sql', '005_public_registration_deadline.sql']) {
     await db.exec(await readFile(new URL('../../database/migrations/' + file, import.meta.url), 'utf8'));
   }
   const { rows: [{ id: university }] } = await db.query("INSERT INTO trinity.institutions(name) VALUES ('Test University') RETURNING id");
@@ -146,7 +146,7 @@ test('captain and organizer APIs share durable, private submissions and publish 
 
   const event = await (await request('public/event')).json();
   assert.deepEqual(event.edition, {
-    startsAt: '2026-12-19T03:30:00.000Z', endsAt: '2026-12-19T12:30:00.000Z', venue: 'Test venue',
+    startsAt: '2026-12-19T03:30:00.000Z', endsAt: '2026-12-19T12:30:00.000Z', venue: 'Test venue', registrationClosesAt: null,
   });
   assert.equal(event.games['cod-mobile'].open, true);
   assert.equal(event.games['cod-mobile'].rulebookNotice, null);
@@ -379,9 +379,10 @@ test('captain and organizer APIs share durable, private submissions and publish 
     await new Promise(resolve => sink.server.close(resolve));
   }
 
-  await t.test('the extended deadline is returned for all four games and is safe to apply twice', async () => {
+  await t.test('game closing times can differ without changing public deadline labels or saved registrations', async () => {
     const before = await (await request('public/event')).json();
     const extend = await readFile(new URL('../../database/extend_registration_deadline.sql', import.meta.url), 'utf8');
+    const savedBefore = (await db.query('SELECT * FROM trinity.registrations ORDER BY id')).rows;
     await db.exec('RESET ROLE');
     await db.exec(extend);
     await db.exec(extend);
@@ -395,5 +396,13 @@ test('captain and organizer APIs share durable, private submissions and publish 
         before.games[game],
       );
     }
+    assert.equal(updated.edition.registrationClosesAt, '2026-12-12T18:29:00.000Z');
+    const actual = await db.query(`SELECT g.slug, eg.registration_closes_at FROM trinity.edition_games eg
+      JOIN trinity.games g ON g.id = eg.game_id`);
+    for (const row of actual.rows) {
+      const day = ['cod-mobile', 'pubg-mobile'].includes(row.slug) ? '13' : '12';
+      assert.equal(new Date(row.registration_closes_at).toISOString(), `2026-12-${day}T18:29:00.000Z`);
+    }
+    assert.deepEqual((await db.query('SELECT * FROM trinity.registrations ORDER BY id')).rows, savedBefore);
   });
 });

@@ -47,18 +47,26 @@ try {
   if (Boolean(open) !== Boolean(close) || (open && Date.parse(open) >= Date.parse(close))) {
     throw new Error('Provide both registration dates in order, or leave both blank to keep registration closed.');
   }
+  for (const game of games) {
+    game.closesAt = Object.hasOwn(game, 'registrationClosesAt')
+      ? date(game.registrationClosesAt, `Registration closing time for ${game.game}`) : close;
+    if (Boolean(open) !== Boolean(game.closesAt) || (open && Date.parse(open) >= Date.parse(game.closesAt))) {
+      throw new Error(`Provide a registration closing time after opening for ${game.game}.`);
+    }
+  }
   if (games.length && !input.institutions.length && process.env.REGISTRATION_ANY_UNIVERSITY !== 'true') {
     throw new Error('Provide approved institution names or set REGISTRATION_ANY_UNIVERSITY=true.');
   }
   if (new Set(games.map(game => game.game)).size !== games.length) throw new Error('List each game only once.');
   await transaction(db, async client => {
     const { rows: [{ id: edition }] } = await client.query(`
-      INSERT INTO trinity.editions(slug, title, public_launch_at, event_starts_at, event_ends_at, venue)
-      VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (slug) DO UPDATE SET title = EXCLUDED.title,
+      INSERT INTO trinity.editions(slug, title, public_launch_at, event_starts_at, event_ends_at, venue, public_registration_closes_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (slug) DO UPDATE SET title = EXCLUDED.title,
       public_launch_at = EXCLUDED.public_launch_at, event_starts_at = EXCLUDED.event_starts_at,
-      event_ends_at = EXCLUDED.event_ends_at, venue = EXCLUDED.venue RETURNING id`, [slug, title,
+      event_ends_at = EXCLUDED.event_ends_at, venue = EXCLUDED.venue,
+      public_registration_closes_at = EXCLUDED.public_registration_closes_at RETURNING id`, [slug, title,
       date(input.publicLaunchAt, 'Public launch'), date(input.eventStartsAt, 'Event start'),
-      date(input.eventEndsAt, 'Event end'), input.venue || null]);
+      date(input.eventEndsAt, 'Event end'), input.venue || null, close]);
     for (const name of input.institutions) {
       await client.query('INSERT INTO trinity.institutions(name) VALUES ($1) ON CONFLICT DO NOTHING', [text(name, 'Institution name', 120)]);
     }
@@ -77,7 +85,7 @@ try {
         INSERT INTO trinity.edition_games(edition_id, game_id, display_order, registration_opens_at, registration_closes_at)
         SELECT $1::uuid, id, $2::smallint, $3::timestamptz, $4::timestamptz FROM trinity.games WHERE slug = $5
         ON CONFLICT (edition_id, game_id) DO UPDATE SET registration_opens_at = EXCLUDED.registration_opens_at,
-        registration_closes_at = EXCLUDED.registration_closes_at RETURNING id`, [edition, index + 1, open, close, game.game]);
+        registration_closes_at = EXCLUDED.registration_closes_at RETURNING id`, [edition, index + 1, open, game.closesAt, game.game]);
       const parameters = [editionGame, game.formVersion, privacy.id, game.rulebookVersion, game.rulebookKey,
         game.fee, game.bankInstructions, game.starters, game.substitutes];
       await client.query(`

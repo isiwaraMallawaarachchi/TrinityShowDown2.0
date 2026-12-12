@@ -10,7 +10,7 @@ const arrangements = [
   { title: 'Online participation requirements', text: <>Teams requesting online participation must provide a valid reason and obtain <strong>prior approval.</strong> Discord hand cameras must remain switched on throughout the matches.</> },
 ];
 
-export default function EventNotice({ open, onClose }) {
+export default function EventNotice({ open, onClose, deadline = event.registrationClosesAt }) {
   const dialog = useRef(null);
   const [pageSize, setPageSize] = useState(4);
   const [page, setPage] = useState(0);
@@ -64,8 +64,8 @@ export default function EventNotice({ open, onClose }) {
     </p>
     <div className="event-notice-deadline">
       <span>Register by</span>
-      <time dateTime={event.registrationClosesAt}>
-        {formatEventDate(event.registrationClosesAt)} · {formatEventClock(event.registrationClosesAt)}
+      <time dateTime={deadline}>
+        {formatEventDate(deadline)} · {formatEventClock(deadline)}
       </time>
       <small>Sri Lanka time</small>
     </div>
