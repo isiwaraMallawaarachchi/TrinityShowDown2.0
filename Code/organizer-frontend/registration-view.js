@@ -79,13 +79,20 @@ function reviewControls(entry, decide) {
 }
 
 export function renderRegistrationDetail(detail, entry, decide) {
+  const pubgOpen = entry.game === 'pubg-mobile' && entry.entry_fields.registrationProfile === 'pubg-open-v1';
   const header = element('header', undefined, 'detail-header');
   header.append(element('h2', entry.team_name), statusBadge(entry.status));
   const { townHallLevel, ...entryFields } = entry.entry_fields;
+  if (pubgOpen) {
+    delete entryFields.registrationProfile;
+    delete entryFields.teamAffiliation;
+    delete entryFields.universityName;
+  }
   const overview = facts({
     Game: entry.game_name, Submitted: time.format(new Date(entry.submitted_at)),
     Captain: entry.captain_name, Email: entry.captain_email, Phone: entry.captain_phone, Reference: entry.id,
     'Form version': entry.form_version, 'Rulebook version': entry.rulebook_version, 'Privacy notice': entry.privacy_version,
+    ...(pubgOpen && { 'Team affiliation': entry.entry_fields.teamAffiliation === 'open' ? 'Open team' : entry.entry_fields.universityName }),
     ...(townHallLevel != null && { 'Team Town Hall level': townHallLevel }),
     ...Object.fromEntries(Object.entries(entryFields).map(([key, value]) => [key, JSON.stringify(value)])),
   });
@@ -99,15 +106,18 @@ export function renderRegistrationDetail(detail, entry, decide) {
     const playerCard = element('details', undefined, 'player');
     const role = player.is_captain ? 'Team leader' : player.role === 'starter' ? 'Starter' : 'Substitute';
     const { gameName, phone, townHallLevel, ...extra } = player.fields;
+    if (pubgOpen) delete extra.address;
     playerCard.append(element('summary', player.full_name + ' · ' + role), facts({
-      University: player.university, 'University ID': player.student_number, 'In-game ID': player.in_game_id,
+      University: player.university, [pubgOpen ? 'University ID / NIC number' : 'University ID']: player.student_number, 'In-game ID': player.in_game_id,
       'In-game name': gameName, Phone: phone,
+      ...(pubgOpen && { Address: player.fields.address }),
       ...(townHallLevel != null && { 'Town Hall level': townHallLevel }),
       ...Object.fromEntries(Object.entries(extra).map(([key, value]) => [key, JSON.stringify(value)])),
     }));
     const photos = element('div', undefined, 'images');
     for (const [key, url] of Object.entries(player.images)) {
-      photos.append(image({ front: 'University ID front', back: 'University ID back', portrait: 'Leader photo' }[key], url));
+      photos.append(image(pubgOpen && key !== 'portrait' ? 'University ID / NIC ' + key
+        : { front: 'University ID front', back: 'University ID back', portrait: 'Leader photo' }[key], url));
     }
     playerCard.append(photos);
     players.append(playerCard);

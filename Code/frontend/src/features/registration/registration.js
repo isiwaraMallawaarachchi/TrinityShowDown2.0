@@ -1,4 +1,4 @@
-import { parseTownHallLevel } from '../../../../shared/registration-rules.mjs';
+import { isPubgOpenRegistration, parseTownHallLevel, pubgOpenTeamName } from '../../../../shared/registration-rules.mjs';
 
 export const teamRules = {
   'cod-mobile': { starters: 5, substitutes: 1 },
@@ -21,14 +21,14 @@ export function registrationFeeLabel(gameId, publishedFee) {
   return publishedFee ? 'LKR ' + publishedFee : 'To be announced';
 }
 
-export function playerSlots({ starters, substitutes }) {
+export function playerSlots({ starters, substitutes }, { allPlayerContacts = false } = {}) {
   return [
     { id: 'leader', label: 'Team leader', phone: true, leader: true },
     ...Array.from({ length: starters - 1 }, (_, index) => ({
-      id: 'player-' + (index + 2), label: 'Player ' + (index + 2), phone: index === 0,
+      id: 'player-' + (index + 2), label: 'Player ' + (index + 2), phone: allPlayerContacts || index === 0,
     })),
     ...Array.from({ length: substitutes }, (_, index) => ({
-      id: 'sub-' + (index + 1), label: 'Substitute ' + (index + 1), optional: true,
+      id: 'sub-' + (index + 1), label: 'Substitute ' + (index + 1), optional: true, ...(allPlayerContacts && { phone: true }),
     })),
   ];
 }
@@ -38,7 +38,8 @@ export function teamSizeSummary(gameId, rules = teamRules[gameId]) {
   return starters + ' starters · Up to ' + substitutes + ' ' + (substitutes === 1 ? 'substitute' : 'substitutes');
 }
 
-export function reviewRegistration(data, slots) {
+export function reviewRegistration(data, slots, { gameId, registrationProfile } = {}) {
+  const pubgOpen = isPubgOpenRegistration(gameId, registrationProfile);
   const players = [];
   const studentIds = new Map();
   for (const slot of slots) {
@@ -48,7 +49,7 @@ export function reviewRegistration(data, slots) {
     const studentId = data.get(fieldName).trim().toLowerCase();
     if (studentIds.has(studentId)) {
       return {
-        error: studentIds.get(studentId) + ' and ' + slot.label + ' have the same university ID.',
+        error: studentIds.get(studentId) + ' and ' + slot.label + (pubgOpen ? ' have the same university ID or NIC number.' : ' have the same university ID.'),
         fieldName,
       };
     }
@@ -56,9 +57,12 @@ export function reviewRegistration(data, slots) {
     players.push({ id: slot.id, role: slot.label, name: name.trim(), gameName: data.get(slot.id + '.gameName').trim(),
       townHallLevel: parseTownHallLevel(data.get(slot.id + '.townHallLevel')) });
   }
+  const university = String(data.get('university') ?? '').trim();
+  const openTeam = pubgOpen && (data.get('openTeam') === 'true' || !university);
   return {
     team: data.get('teamName').trim(),
-    university: data.get('university').trim(),
+    university: openTeam ? pubgOpenTeamName : university,
+    ...(pubgOpen && { openTeam }),
     players,
     files: [...data.values()].filter((value) => value instanceof File && value.size > 0).length,
   };

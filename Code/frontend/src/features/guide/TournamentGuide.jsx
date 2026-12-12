@@ -398,7 +398,7 @@ function Rules() {
         <h3>Eligibility</h3>
         <ul role="list">
           <RuleItem>Open to players of all skill levels and regions</RuleItem>
-          <RuleItem>All participants must be undergraduate students from the same university</RuleItem>
+          <RuleItem>PUBG Mobile is open to all participants. For the other games, all participants must be undergraduate students from the same university.</RuleItem>
           <RuleItem>Teams must register with valid in-game IDs and contact information</RuleItem>
           <RuleItem>Players can enter multiple games, but belong to only one approved team per game. Player eligibility is checked at approval.</RuleItem>
         </ul>

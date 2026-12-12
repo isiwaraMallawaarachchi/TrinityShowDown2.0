@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { authRoutes, issueInvite, requireOrganizer } from './auth.js';
 import { email, HttpError, isUuid, sendMedia, statuses, text } from './http.js';
+import { isPubgOpenRegistration } from '../../shared/registration-rules.mjs';
 
 const REGISTRATIONS = `
   FROM trinity.registrations r JOIN trinity.edition_games eg ON eg.id = r.edition_game_id
@@ -71,6 +72,11 @@ export function organizerRoutes(db, config) {
       'Form version', 'Rulebook version', 'Privacy version', 'Team fields', 'Logo', 'Payment proof', 'Position',
       'Player', 'University', 'University ID', 'Role', 'Is captain', 'In-game ID', 'In-game name', 'Player phone',
       'ID front', 'ID back', 'Portrait', 'Player fields', 'Town Hall level'];
+    const includePubgFields = rows.some(row => isPubgOpenRegistration(row.game, row.entry_fields.registrationProfile));
+    if (includePubgFields) {
+      headers[headers.indexOf('University ID')] = 'University ID / NIC number';
+      headers.splice(headers.length - 1, 0, 'Team affiliation', 'Player address');
+    }
     const link = path => path ? config.origin + path : '';
     const records = rows.map(row => {
       const player = playerData({
@@ -82,7 +88,9 @@ export function organizerRoutes(db, config) {
         link(imageUrl(row.id, 'proof')), row.position, row.full_name, row.university, row.student_number,
         row.role, row.is_captain, row.in_game_id, player.fields.gameName, player.fields.phone,
         link(player.images.front), link(player.images.back), link(player.images.portrait), JSON.stringify(player.fields),
-        player.fields.townHallLevel];
+        ...(includePubgFields ? (isPubgOpenRegistration(row.game, row.entry_fields.registrationProfile)
+          ? [row.entry_fields.teamAffiliation === 'open' ? 'Open team' : row.entry_fields.universityName, player.fields.address]
+          : ['', '']) : []), player.fields.townHallLevel];
     });
     res.attachment('trinity-registrations.csv').type('text/csv').send(
       '\uFEFF' + [headers, ...records].map(record => record.map(csvCell).join(',')).join('\r\n') + '\r\n');
