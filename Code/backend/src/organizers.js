@@ -135,6 +135,9 @@ export function organizerRoutes(db, config) {
       await db.query('SELECT trinity.decide_registration($1, $2, $3, $4, $5, $6)',
         [req.params.id, req.organizer.id, expectedStatus, decision, paymentVerified === true, reason]);
     } catch (error) {
+      if (error.code === '23505' && error.constraint === 'one_active_team_per_player_per_game') {
+        throw new HttpError(409, 'Cannot approve this team: one or more players already belong to another approved team for this game.');
+      }
       if (error.code === '55000') throw new HttpError(409, 'Another organizer changed this entry. Reload it before reviewing.');
       if (error.code === '22023') throw new HttpError(400, 'This review decision is unavailable for the current status.');
       if (error.code === '42501') throw new HttpError(401, 'Sign in to continue.');

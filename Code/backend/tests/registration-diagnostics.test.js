@@ -13,7 +13,7 @@ import { bundledRulebook } from '../src/rulebooks.js';
 async function fixture(t) {
   const db = await PGlite.create();
   t.after(() => db.close());
-  for (const name of ['001_initial.sql', '002_media.sql', '003_team_players.sql']) {
+  for (const name of ['001_initial.sql', '002_media.sql', '003_team_players.sql', '004_player_claims_per_game.sql']) {
     await db.exec(await readFile(new URL('../../database/migrations/' + name, import.meta.url), 'utf8'));
   }
   await db.exec(`
