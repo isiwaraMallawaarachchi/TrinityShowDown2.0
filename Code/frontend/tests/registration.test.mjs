@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { reviewRegistration, teamRules, playerSlots } from '../src/features/registration/registration.js';
+import { pubgOpenRegistrationProfile, supportedRegistrationFields } from '../../shared/registration-rules.mjs';
 
 test('each portal includes the leader in its starter count and offers optional substitutes', () => {
   for (const [id, starters, substitutes] of [['cod-mobile', 5, 1], ['pubg-mobile', 4, 2], ['mlbb', 5, 2], ['clash-of-clans', 5, 1]]) {
@@ -44,4 +45,32 @@ test('review rejects a starter and substitute with the same university ID', () =
   const result = reviewRegistration(form, slots);
   assert.match(result.error, /Team leader and Substitute 1 have the same university ID/);
   assert.equal(result.fieldName, 'sub-1.studentId');
+});
+
+test('the PUBG open profile requires contacts for every starter and substitute without changing legacy slots', () => {
+  const slots = playerSlots(teamRules['pubg-mobile'], { allPlayerContacts: true });
+  assert.equal(slots.length, 6);
+  assert.ok(slots.every(slot => slot.phone));
+  for (const game of Object.keys(teamRules)) {
+    assert.deepEqual(playerSlots(teamRules[game]).filter(slot => slot.phone).map(slot => slot.id), ['leader', 'player-2']);
+    assert.equal(supportedRegistrationFields(game, {}), true);
+    assert.equal(supportedRegistrationFields(game, { registrationProfile: pubgOpenRegistrationProfile }), game === 'pubg-mobile');
+  }
+  assert.equal(supportedRegistrationFields('pubg-mobile', { registrationProfile: 'unknown' }), false);
+});
+
+test('PUBG review shows an entered university or Open team for mixed and non-university teams', () => {
+  const slots = playerSlots(teamRules['pubg-mobile'], { allPlayerContacts: true });
+  const form = entryWithStarters(slots);
+  const options = { gameId: 'pubg-mobile', registrationProfile: pubgOpenRegistrationProfile };
+  form.set('openTeam', 'false');
+  assert.equal(reviewRegistration(form, slots, options).university, 'Sample University');
+  form.set('openTeam', 'true');
+  assert.equal(reviewRegistration(form, slots, options).university, 'Open team');
+  assert.equal(reviewRegistration(form, slots, options).openTeam, true);
+  form.delete('openTeam');
+  form.delete('university');
+  assert.equal(reviewRegistration(form, slots, options).university, 'Open team');
+  form.set('player-2.studentId', ' 000-LEADER ');
+  assert.match(reviewRegistration(form, slots, options).error, /same university ID or NIC number/);
 });

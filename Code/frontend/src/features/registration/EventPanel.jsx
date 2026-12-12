@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { requiresTownHallLevel, townHallLevelPattern, trinityBankDetails, trinityBankInstructions } from '../../../../shared/registration-rules.mjs';
+import { isPubgOpenRegistration, pubgOpenRegistrationProfile, requiresTownHallLevel, townHallLevelPattern, trinityBankDetails, trinityBankInstructions } from '../../../../shared/registration-rules.mjs';
 import { perPersonFee, registrationFeeLabel, reviewRegistration, teamRules, playerSlots, teamSizeSummary } from './registration.js';
 import DownloadIcon from '../../shared/DownloadIcon.jsx';
 import { AmbientField } from '../../shared/motion.jsx';
@@ -15,7 +15,7 @@ const maxBytes = 5 * 1024 * 1024;
 const steps = ['Team details', 'Team leader', 'Starting players', 'Substitutes', 'Review'];
 const reviewStep = steps.length - 1;
 
-function checkEntry(form, slots) {
+function checkEntry(form, slots, options) {
   const issues = [];
   for (const panel of form.querySelectorAll('[data-step]')) {
     const invalid = [...panel.querySelectorAll('input, select')].filter((field) => field.willValidate && !field.validity.valid);
@@ -23,17 +23,17 @@ function checkEntry(form, slots) {
   }
   if (issues.length) return { issues };
 
-  const entry = reviewRegistration(new FormData(form), slots);
+  const entry = reviewRegistration(new FormData(form), slots, options);
   if (!entry.error) return { entry };
 
   const field = form.elements.namedItem(entry.fieldName);
   return { error: entry.error, issues: [{ step: Number(field.closest('[data-step]').dataset.step), field }] };
 }
 
-function TextField({ label, name, type = 'text', maxLength = 120, autoComplete = 'off' }) {
+function TextField({ label, name, type = 'text', maxLength = 120, autoComplete = 'off', required = true, disabled = false }) {
   return <label className="entry-field">
     <span>{label}</span>
-    <input type={type} name={name} required maxLength={maxLength} autoComplete={autoComplete}
+    <input type={type} name={name} required={required} disabled={disabled} maxLength={maxLength} autoComplete={autoComplete}
       pattern={type === 'text' ? '.*\\S.*' : undefined} />
   </label>;
 }
@@ -55,13 +55,13 @@ function ImageField({ label, name }) {
   </label>;
 }
 
-function PlayerFields({ slot, idLabel, needsTownHallLevel, disabled = false }) {
+function PlayerFields({ slot, idLabel, needsTownHallLevel, pubgOpen = false, disabled = false }) {
   const { id, label, phone, leader } = slot;
   return <fieldset className="entry-player" disabled={disabled}>
     <legend>{label}</legend>
     <div className="entry-grid">
       <TextField label="Full name" name={id + '.name'} />
-      <TextField label="University ID number" name={id + '.studentId'} maxLength={64} />
+      <TextField label={pubgOpen ? 'University ID number / NIC number' : 'University ID number'} name={id + '.studentId'} maxLength={64} />
       <TextField label="In-game name" name={id + '.gameName'} maxLength={80} />
       <TextField label={idLabel} name={id + '.gameId'} maxLength={80} />
       {needsTownHallLevel && <div className="entry-field">
@@ -70,10 +70,11 @@ function PlayerFields({ slot, idLabel, needsTownHallLevel, disabled = false }) {
           pattern={townHallLevelPattern} title="Enter a whole number of 1 or higher" required />
       </div>}
       {phone && <TextField label="Contact number" name={id + '.phone'} type="tel" maxLength={25} />}
+      {pubgOpen && <TextField label="Address" name={id + '.address'} maxLength={250} autoComplete="street-address" />}
       {leader && <TextField label="Leader email for the receipt" name={id + '.email'} type="email" maxLength={254} />}
       {leader && <ImageField label="Leader photo" name={id + '.portrait'} />}
-      <ImageField label="University ID photo · Front" name={id + '.idFront'} />
-      <ImageField label="University ID photo · Back" name={id + '.idBack'} />
+      <ImageField label={pubgOpen ? 'University ID / NIC photo · Front' : 'University ID photo · Front'} name={id + '.idFront'} />
+      <ImageField label={pubgOpen ? 'University ID / NIC photo · Back' : 'University ID photo · Back'} name={id + '.idBack'} />
     </div>
   </fieldset>;
 }
@@ -106,7 +107,11 @@ function PaymentDetails({ gameId, settings, rules }) {
 function RegistrationForm({ game, settings, institutions }) {
   const fallback = teamRules[game.id];
   const rules = settings?.starters ? { ...fallback, starters: settings.starters, substitutes: settings.substitutes } : fallback;
-  const slots = playerSlots(rules);
+  const registrationProfile = settings?.formId ? settings.registrationProfile : pubgOpenRegistrationProfile;
+  const pubgOpen = isPubgOpenRegistration(game.id, registrationProfile);
+  const slots = playerSlots(rules, { allPlayerContacts: pubgOpen });
+  const reviewOptions = { gameId: game.id, registrationProfile };
+  const formSteps = pubgOpen ? ['Team details', 'Team leader', 'Starting players', 'Substitutes', 'Review and submit'] : steps;
   const [step, setStep] = useState(0);
   const [substitutes, setSubstitutes] = useState({});
   const [review, setReview] = useState(null);
@@ -138,7 +143,7 @@ function RegistrationForm({ game, settings, institutions }) {
   }, [step]);
 
   function goToStep(index, focusTarget = null) {
-    if (index === reviewStep) setReview(checkEntry(form.current, slots));
+    if (index === reviewStep) setReview(checkEntry(form.current, slots, reviewOptions));
     pendingFocus.current = focusTarget;
     setStep(index);
   }
@@ -162,7 +167,7 @@ function RegistrationForm({ game, settings, institutions }) {
       return;
     }
     if (!settings?.open || !accepted || uploadController.current || receipt) return;
-    const result = checkEntry(form.current, slots);
+    const result = checkEntry(form.current, slots, reviewOptions);
     setReview(result);
     if (!result.entry) return;
     const controller = new AbortController();
@@ -202,11 +207,11 @@ function RegistrationForm({ game, settings, institutions }) {
     onChange={(e) => { if (e.target.name) preparedData.current = null; }}>
     <fieldset className="entry-fields" disabled={sending}>
     <div className="entry-steps" role="tablist" aria-label="Registration steps" onKeyDown={handleTabKeys}>
-      {steps.map((label, index) => <button key={label} type="button" role="tab" id={'entry-tab-' + index}
+      {formSteps.map((label, index) => <button key={label} type="button" role="tab" id={'entry-tab-' + index}
         aria-selected={step === index} aria-controls={'entry-panel-' + index} tabIndex={step === index ? 0 : -1}
         onClick={() => goToStep(index)}><span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>{label}</button>)}
     </div>
-    <h3 className="entry-step-title" ref={stepHeading} tabIndex={-1}>{steps[step]}</h3>
+    <h3 className="entry-step-title" ref={stepHeading} tabIndex={-1}>{formSteps[step]}</h3>
     <div data-step="0" id="entry-panel-0" role="tabpanel" aria-labelledby="entry-tab-0" hidden={step !== 0} className="entry-step">
       {(settings?.rulebookUrl || rulebookNotice) && <div className="entry-requirements">
         <RulebookLink gameId={game.id} className="entry-rulebook" href={settings?.rulebookUrl}>
@@ -223,10 +228,10 @@ function RegistrationForm({ game, settings, institutions }) {
         </div>}
       </div>}
       <PaymentDetails gameId={game.id} settings={settings} rules={rules} />
-      <p className="entry-help">You can enter multiple games, but belong to only one approved team per game. Pending submissions do not reserve players.</p>
       <div className="entry-grid">
         <TextField label="Team name" name="teamName" maxLength={100} />
-        {settings?.formId && institutions.length ? <label className="entry-field">
+        {pubgOpen ? <TextField label="University name (keep blank if a open team)" name="university" maxLength={120} required={false} />
+        : settings?.formId && institutions.length ? <label className="entry-field">
           <span>University name</span>
           <select name="university" required defaultValue="">
             <option value="" disabled>Select your university</option>
@@ -238,11 +243,11 @@ function RegistrationForm({ game, settings, institutions }) {
       </div>
     </div>
     <div data-step="1" id="entry-panel-1" role="tabpanel" aria-labelledby="entry-tab-1" hidden={step !== 1} className="entry-step">
-      <PlayerFields slot={slots[0]} idLabel={idLabel} needsTownHallLevel={needsTownHallLevel} />
+      <PlayerFields slot={slots[0]} idLabel={idLabel} needsTownHallLevel={needsTownHallLevel} pubgOpen={pubgOpen} />
     </div>
     <div data-step="2" id="entry-panel-2" role="tabpanel" aria-labelledby="entry-tab-2" hidden={step !== 2} className="entry-step entry-stack">
       {slots.filter((slot) => !slot.leader && !slot.optional).map((slot) =>
-        <PlayerFields key={slot.id} slot={slot} idLabel={idLabel} needsTownHallLevel={needsTownHallLevel} />)}
+        <PlayerFields key={slot.id} slot={slot} idLabel={idLabel} needsTownHallLevel={needsTownHallLevel} pubgOpen={pubgOpen} />)}
     </div>
     <div data-step="3" id="entry-panel-3" role="tabpanel" aria-labelledby="entry-tab-3" hidden={step !== 3} className="entry-step entry-stack">
       <p className="entry-help">Substitutes are optional. Add each substitute you want to include.</p>
@@ -253,7 +258,7 @@ function RegistrationForm({ game, settings, institutions }) {
             setSubstitutes({ ...substitutes, [slot.id]: e.target.checked });
           }} /> Include {slot.label.toLowerCase()}</label>
         <div hidden={!substitutes[slot.id]}>
-          <PlayerFields slot={slot} idLabel={idLabel} needsTownHallLevel={needsTownHallLevel} disabled={!substitutes[slot.id]} />
+          <PlayerFields slot={slot} idLabel={idLabel} needsTownHallLevel={needsTownHallLevel} pubgOpen={pubgOpen} disabled={!substitutes[slot.id]} />
         </div>
       </div>)}
     </div>
@@ -262,15 +267,15 @@ function RegistrationForm({ game, settings, institutions }) {
         <p>{review.error ?? 'Complete the required fields in these sections before submitting.'}</p>
         <ul>{review.issues.map(({ step: issueStep, field, count }) => <li key={issueStep}>
           <button type="button" onClick={() => goToStep(issueStep, field)}>
-            <strong>{steps[issueStep]}</strong>
-            <span>{count ? `${count} ${count === 1 ? 'field' : 'fields'} to check` : 'Check university ID'}</span>
+            <strong>{formSteps[issueStep]}</strong>
+            <span>{count ? `${count} ${count === 1 ? 'field' : 'fields'} to check` : pubgOpen ? 'Check university ID / NIC' : 'Check university ID'}</span>
             <span aria-hidden="true">→</span>
           </button>
         </li>)}</ul>
       </div>}
       {entry && <div className="entry-review">
         <p className="entry-review-status">All required details are complete.</p>
-        <dl><div><dt>Team</dt><dd>{entry.team}</dd></div><div><dt>University</dt><dd>{universityName}</dd></div>
+        <dl><div><dt>Team</dt><dd>{entry.team}</dd></div><div><dt>{pubgOpen ? 'Team affiliation' : 'University'}</dt><dd>{universityName}</dd></div>
           <div><dt>Images attached</dt><dd>{entry.files}</dd></div></dl>
         <ul>{entry.players.map((player) => <li key={player.id}>
           <span>{player.role}</span>
@@ -279,7 +284,7 @@ function RegistrationForm({ game, settings, institutions }) {
         </li>)}</ul>
       </div>}
       {entry && settings?.open && <label className="entry-check">
-        <input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} />
+        <input type="checkbox" required={pubgOpen || undefined} checked={accepted} onChange={e => setAccepted(e.target.checked)} />
         I accept the game rulebook, acknowledge the privacy notice and understand the submitted entry is permanent.
       </label>}
       {submitError && <p className="entry-submit-error" role="alert">{submitError}</p>}
