@@ -28,6 +28,7 @@ Run the migrations and grants with the owner login.
 psql -h 127.0.0.1 -U trinity_owner -d trinity -X -v ON_ERROR_STOP=1 -f database/migrations/001_initial.sql
 psql -h 127.0.0.1 -U trinity_owner -d trinity -X -v ON_ERROR_STOP=1 -f database/migrations/002_media.sql
 psql -h 127.0.0.1 -U trinity_owner -d trinity -X -v ON_ERROR_STOP=1 -f database/migrations/003_team_players.sql
+psql -h 127.0.0.1 -U trinity_owner -d trinity -X -v ON_ERROR_STOP=1 -f database/migrations/004_player_claims_per_game.sql
 psql -h 127.0.0.1 -U trinity_owner -d trinity -X -v ON_ERROR_STOP=1 -v runtime_role=trinity_api -f database/grant_runtime.sql
 ```
 
@@ -53,6 +54,8 @@ Open [the site](http://127.0.0.1:3000/) or [the organizer page](http://127.0.0.1
 ## Data and API
 
 Express serves both browser apps and the API on one origin. PostgreSQL stores registrations and their uploads. Run `npm --prefix frontend test` and `npm --prefix backend test` from `Code`.
+
+Players can enter multiple games, with one approved team per game. Captains, starters and substitutes use the same university and student ID checks. Pending entries do not reserve players. Submissions check approved teams, and approval reserves every player atomically; a conflict leaves the entry pending. Rejection releases only that team's claims.
 
 The bundled PDFs live in `backend/rulebooks/`. To revise a published rulebook, add the PDF as a new version in `backend/src/rulebooks.js` and keep the previous PDF. Use a new `formVersion` when switching the edition’s registration form to the new `rulebookVersion`.
 
