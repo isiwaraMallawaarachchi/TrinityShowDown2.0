@@ -131,7 +131,7 @@ export default function App() {
   const edition = eventData?.edition;
   const schedule = {
     opensAt: gameWindows.length ? sharedDate('opensAt') : event.registrationOpensAt,
-    closesAt: gameWindows.length ? sharedDate('closesAt') : event.registrationClosesAt,
+    closesAt: edition?.registrationClosesAt ?? (gameWindows.length ? sharedDate('closesAt') : event.registrationClosesAt),
     startsAt: edition?.startsAt ?? event.startsAt,
     endsAt: edition?.startsAt ? edition.endsAt : event.endsAt,
     venue: edition?.venue || event.venue,
@@ -194,7 +194,7 @@ export default function App() {
     <NavigationMenu open={menu} onClose={() => setMenu(false)} navigate={navigate} links={links} logo={frostedLogo} />
     <RegistrationPortal game={noticeOpen ? null : panel} settings={eventData?.games?.[panel?.id]} institutions={eventData?.institutions}
       onClose={closePortal} />
-    <EventNotice open={noticeOpen} onClose={() => setNoticeOpen(false)} />
+    <EventNotice open={noticeOpen} deadline={schedule.closesAt} onClose={() => setNoticeOpen(false)} />
     <PointerReticle enabled={!inGuide && !reduced && !isModalOpen} />
   </>;
 }
