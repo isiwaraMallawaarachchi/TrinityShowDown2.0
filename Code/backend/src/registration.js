@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import multer from 'multer';
 import sharp from 'sharp';
-import { parseTownHallLevel, requiresTownHallLevel } from '../../shared/registration-rules.mjs';
+import { isPubgOpenRegistration, parseTownHallLevel, pubgOpenTeamName, requiresTownHallLevel, supportedRegistrationFields } from '../../shared/registration-rules.mjs';
 import { rulebookUpdateNotice } from '../../shared/rulebook-status.mjs';
 import { transaction } from './database.js';
 import { email, HttpError, isUuid, sendMedia, text } from './http.js';
@@ -25,21 +25,23 @@ const FORM_NOTICE = 'LEFT JOIN trinity.privacy_notices n ON n.id = f.privacy_not
 const FORM_SUPPORTED = 'f.min_starters = f.max_starters AND f.min_substitutes = 0';
 const supported = form => form?.form_id && form.min_starters === form.max_starters &&
   form.max_starters >= 2 && form.max_starters <= 5 && form.min_substitutes === 0 && form.max_substitutes <= 2 &&
-  Object.keys(form.field_definitions).length === 0;
+  supportedRegistrationFields(form.slug, form.field_definitions);
 const mediaTypes = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
 const maxTextFields = 6 + 2 + 7 * 5; // Team fields, phone numbers and up to seven players with Town Hall levels.
-const upload = multer({
-  limits: { fileSize: 5 * 1024 * 1024, files: 17, fields: maxTextFields, fieldSize: 512, fieldNameSize: 42, fieldNestingDepth: 0 },
-}).any();
+const uploadLimits = { fileSize: 5 * 1024 * 1024, files: 17, fields: maxTextFields, fieldSize: 512, fieldNameSize: 42, fieldNestingDepth: 0 };
+const upload = multer({ limits: uploadLimits }).any();
+const pubgUpload = multer({ limits: { ...uploadLimits, fieldSize: 1024 } }).any();
+const openPubgForm = form => isPubgOpenRegistration(form.slug, form.field_definitions?.registrationProfile);
 
 function slots(form, values) {
+  const allContacts = openPubgForm(form);
   const result = [{ id: 'leader', role: 'starter', leader: true, phone: true }];
   for (let position = 2; position <= form.max_starters; position++) {
-    result.push({ id: `player-${position}`, role: 'starter', phone: position === 2 });
+    result.push({ id: `player-${position}`, role: 'starter', phone: allContacts || position === 2 });
   }
   for (let position = 1; position <= form.max_substitutes; position++) {
     const id = `sub-${position}`;
-    if (Object.hasOwn(values, `${id}.name`)) result.push({ id, role: 'substitute' });
+    if (Object.hasOwn(values, `${id}.name`)) result.push({ id, role: 'substitute', ...(allContacts && { phone: true }) });
   }
   return result;
 }
@@ -95,6 +97,11 @@ async function registrationPayload(values, files, form, trace) {
   const captainEmail = email(values['leader.email']);
   const uploadFields = new Set();
   const textFields = new Set(['requestId', 'formId', 'university', 'teamName', 'rulesAccepted', 'leader.email']);
+  const pubgOpen = openPubgForm(form);
+  if (pubgOpen) {
+    textFields.add('openTeam');
+    if (values.openTeam !== undefined && !['true', 'false'].includes(values.openTeam)) throw new HttpError(400, 'Choose a valid team affiliation.');
+  }
   const needsTownHallLevel = requiresTownHallLevel(form.slug);
   const byField = new Map();
   for (const file of files) {
@@ -116,7 +123,7 @@ async function registrationPayload(values, files, form, trace) {
       textFields.add(key);
       return text(values[key], label, max);
     }
-    const studentNumber = field('studentId', `${id} university ID`, 64);
+    const studentNumber = field('studentId', `${id} ${pubgOpen ? 'university ID / NIC number' : 'university ID'}`, 64);
     const normalized = studentNumber.toLowerCase();
     if (studentIds.has(normalized)) throw new HttpError(409, 'A player appears more than once on this team.');
     studentIds.add(normalized);
@@ -127,6 +134,7 @@ async function registrationPayload(values, files, form, trace) {
       extra_fields: { gameName: field('gameName', `${id} in-game name`, 80) },
     };
     if (needsPhone) member.extra_fields.phone = phone(field('phone', `${id} contact number`, 25), `${id} contact number`);
+    if (pubgOpen) member.extra_fields.address = field('address', `${id} address`, 250);
     if (needsTownHallLevel) {
       const key = `${id}.townHallLevel`;
       const level = parseTownHallLevel(values[key]);
@@ -175,7 +183,7 @@ export function publicRoutes(db, config) {
         FROM trinity.editions WHERE slug = $1`, [config.edition]),
       db.query(`${FORM_SELECT} LEFT JOIN trinity.registration_forms f ON f.id = eg.active_form_id
         ${FORM_NOTICE} WHERE e.slug = $1 ORDER BY eg.display_order`, [config.edition]),
-      config.acceptAnyUniversity ? { rows: [] } : db.query('SELECT id, name FROM trinity.institutions ORDER BY name'),
+      config.acceptAnyUniversity ? { rows: [] } : db.query('SELECT id, name FROM trinity.institutions WHERE lower(btrim(name)) <> lower($1) ORDER BY name', [pubgOpenTeamName]),
       db.query(`SELECT t.id, t.game_slug AS "gameId", t.team_name AS name FROM trinity.public_teams t
         JOIN trinity.editions e ON e.id = t.edition_id WHERE e.slug = $1 ORDER BY t.team_name`, [config.edition]),
     ]);
@@ -189,7 +197,7 @@ export function publicRoutes(db, config) {
       } : games.get(form.slug);
       games.set(form.slug, {
         open: Boolean(config.registrationEnabled && form.in_window && hasRulebook && supported(form) &&
-          (config.acceptAnyUniversity || institutions.rows.length)),
+          (openPubgForm(form) || config.acceptAnyUniversity || institutions.rows.length)),
         opensAt: form.registration_opens_at, closesAt: form.public_registration_closes_at,
         formId: form.form_id, starters: supported(form) ? form.max_starters : null, substitutes: supported(form) ? form.max_substitutes : null,
         fee: form.fee_lkr, bankInstructions: form.bank_instructions,
@@ -197,6 +205,7 @@ export function publicRoutes(db, config) {
         rulebookVersion: rulebook?.rulebookVersion ?? null, rulebookNotice,
         privacyVersion: form.privacy_version,
         privacyUrl: form.form_id ? `/api/public/privacy/${form.form_id}` : null,
+        ...(openPubgForm(form) && { registrationProfile: form.field_definitions.registrationProfile }),
       });
     }
     res.json({
@@ -273,7 +282,7 @@ export function publicRoutes(db, config) {
     trace?.stage('receiving_files', { activeUploads });
     try {
       await new Promise((resolve, reject) => {
-        upload(req, res, error => error ? reject(error) : resolve());
+        (req.params.game === 'pubg-mobile' ? pubgUpload : upload)(req, res, error => error ? reject(error) : resolve());
         trace?.trackBody();
       });
       receivedUpload(req);
@@ -282,8 +291,6 @@ export function publicRoutes(db, config) {
         throw new HttpError(400, 'Accept the rulebook and privacy notice before submitting.');
       }
       trace?.set({ formId: values.formId });
-      const university = config.acceptAnyUniversity ? text(values.university, 'University name', 120) : values.university;
-      if (!config.acceptAnyUniversity && !isUuid(university)) throw new HttpError(400, 'Select a university from the list.');
       trace?.stage('checking_form');
       const { rows: [form] } = await db.query(`${FORM_SELECT}
         JOIN trinity.registration_forms f ON f.edition_game_id = eg.id ${FORM_NOTICE}
@@ -291,17 +298,34 @@ export function publicRoutes(db, config) {
       if (!supported(form) || !(form.has_rulebook || formRulebook(config.edition, form))) {
         throw new HttpError(409, 'This registration form is unavailable. Reopen registration for the current form.');
       }
-      if (!config.acceptAnyUniversity) {
-        const { rows } = await db.query('SELECT id FROM trinity.institutions WHERE id = $1', [university]);
+      const pubgOpen = openPubgForm(form);
+      let university;
+      let openTeam = false;
+      if (pubgOpen) {
+        university = values.university == null || (typeof values.university === 'string' && !values.university.trim())
+          ? '' : text(values.university, 'University name', 120);
+        openTeam = values.openTeam === 'true' || !university || university.toLowerCase() === pubgOpenTeamName.toLowerCase();
+        if (openTeam) university = pubgOpenTeamName;
+      } else {
+        university = config.acceptAnyUniversity ? text(values.university, 'University name', 120) : values.university;
+        if (config.acceptAnyUniversity && university.toLowerCase() === pubgOpenTeamName.toLowerCase()) {
+          throw new HttpError(400, 'Enter a university name for this game.');
+        }
+        if (!config.acceptAnyUniversity && !isUuid(university)) throw new HttpError(400, 'Select a university from the list.');
+      }
+      if (!pubgOpen && !config.acceptAnyUniversity) {
+        const { rows } = await db.query('SELECT id FROM trinity.institutions WHERE id = $1 AND lower(btrim(name)) <> lower($2)', [university, pubgOpenTeamName]);
         if (!rows.length) throw new HttpError(400, 'Select a university from the list.');
       }
       trace?.stage('validating_submission');
       const { media, payload } = await registrationPayload(values, req.files ?? [], form, trace);
+      if (pubgOpen) payload.extra_fields = { registrationProfile: form.field_definitions.registrationProfile,
+        teamAffiliation: openTeam ? 'open' : 'university', universityName: openTeam ? null : university };
       trace?.stage('database_transaction', { field: null, formId: form.form_id, playerCount: payload.players.length });
       const reference = await transaction(db, async client => {
         trace?.set({ phase: 'institution_lookup' });
         let institutionId = university;
-        if (config.acceptAnyUniversity) {
+        if (pubgOpen || config.acceptAnyUniversity) {
           const { rows: [created] } = await client.query(`
             INSERT INTO trinity.institutions(name) VALUES ($1)
             ON CONFLICT DO NOTHING RETURNING id`, [university]);

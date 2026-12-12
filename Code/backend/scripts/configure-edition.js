@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { trinityBankInstructions } from '../../shared/registration-rules.mjs';
+import { isPubgOpenRegistration, pubgOpenPrivacyNotice, supportedRegistrationFields, trinityBankInstructions } from '../../shared/registration-rules.mjs';
 import { createDatabase, transaction } from '../src/database.js';
 import { text } from '../src/http.js';
 import { bundledRulebook } from '../src/rulebooks.js';
@@ -23,6 +23,11 @@ function date(value, label) {
 async function preparedGame(game) {
   const { formVersion, starters, substitutes, fee, rulebookFile } = game;
   const bankInstructions = game.bankInstructions ?? (slug === 'trinity-showdown' ? trinityBankInstructions : null);
+  const fieldDefinitions = game.registrationProfile == null ? {} : { registrationProfile: game.registrationProfile };
+  if (!supportedRegistrationFields(game.game, fieldDefinitions)) throw new Error(`Unsupported registration profile for ${game.game}.`);
+  if (isPubgOpenRegistration(game.game, game.registrationProfile) && (starters !== 4 || substitutes !== 2)) {
+    throw new Error('PUBG open registration requires 4 starters and up to 2 substitutes.');
+  }
   if (!Number.isSafeInteger(formVersion) || formVersion < 1 ||
     !Number.isInteger(starters) || starters < 2 || starters > 5 ||
     !Number.isInteger(substitutes) || substitutes < 0 || substitutes > 2 ||
@@ -36,8 +41,18 @@ async function preparedGame(game) {
   if (pdf.length > 10 * 1024 * 1024 || pdf.toString('ascii', 0, 5) !== '%PDF-') {
     throw new Error(`Provide a PDF rulebook under 10 MB for ${game.game}.`);
   }
-  return { ...game, rulebookVersion, bankInstructions: text(bankInstructions, 'Bank instructions', 4000),
+  return { ...game, fieldDefinitions, rulebookVersion, bankInstructions: text(bankInstructions, 'Bank instructions', 4000),
     rulebookKey: bundled?.key ?? `rulebooks/${slug}/${game.game}/${formVersion}`, pdf: bundled ? null : pdf };
+}
+
+async function privacyRecord(client, notice) {
+  const version = text(notice?.version, 'Privacy notice version', 80);
+  const body = text(notice?.body, 'Privacy notice', 16000);
+  await client.query(`INSERT INTO trinity.privacy_notices(version, body) VALUES ($1, $2)
+    ON CONFLICT (version) DO NOTHING`, [version, body]);
+  const { rows: [saved] } = await client.query('SELECT id, body FROM trinity.privacy_notices WHERE version = $1', [version]);
+  if (saved.body !== body) throw new Error('The privacy notice changed. Use a new privacy notice version.');
+  return saved;
 }
 
 try {
@@ -71,14 +86,11 @@ try {
       await client.query('INSERT INTO trinity.institutions(name) VALUES ($1) ON CONFLICT DO NOTHING', [text(name, 'Institution name', 120)]);
     }
     if (!games.length) return;
-    const privacyVersion = text(input.privacy?.version, 'Privacy notice version', 80);
-    const privacyBody = text(input.privacy?.body, 'Privacy notice', 16000);
-    await client.query(`INSERT INTO trinity.privacy_notices(version, body) VALUES ($1, $2)
-      ON CONFLICT (version) DO NOTHING`, [privacyVersion, privacyBody]);
-    const { rows: [privacy] } = await client.query('SELECT id, body FROM trinity.privacy_notices WHERE version = $1', [privacyVersion]);
-    if (privacy.body !== privacyBody) throw new Error('The privacy notice changed. Use a new privacy notice version.');
+    const defaultPrivacy = await privacyRecord(client, input.privacy);
     const order = ['cod-mobile', 'pubg-mobile', 'mlbb', 'clash-of-clans'];
     for (const game of games) {
+      const privacy = isPubgOpenRegistration(game.game, game.registrationProfile)
+        ? await privacyRecord(client, pubgOpenPrivacyNotice) : defaultPrivacy;
       const index = order.indexOf(game.game);
       if (index < 0) throw new Error('Unknown game: ' + game.game);
       const { rows: [{ id: editionGame }] } = await client.query(`
@@ -87,16 +99,16 @@ try {
         ON CONFLICT (edition_id, game_id) DO UPDATE SET registration_opens_at = EXCLUDED.registration_opens_at,
         registration_closes_at = EXCLUDED.registration_closes_at RETURNING id`, [edition, index + 1, open, game.closesAt, game.game]);
       const parameters = [editionGame, game.formVersion, privacy.id, game.rulebookVersion, game.rulebookKey,
-        game.fee, game.bankInstructions, game.starters, game.substitutes];
+        game.fee, game.bankInstructions, game.starters, game.substitutes, JSON.stringify(game.fieldDefinitions)];
       await client.query(`
         INSERT INTO trinity.registration_forms(edition_game_id, version, privacy_notice_id, rulebook_version,
-          rulebook_key, fee_lkr, bank_instructions, min_starters, max_starters, min_substitutes, max_substitutes)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, 0, $9)
+          rulebook_key, fee_lkr, bank_instructions, min_starters, max_starters, min_substitutes, max_substitutes, field_definitions)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, 0, $9, $10::jsonb)
         ON CONFLICT (edition_game_id, version) DO NOTHING`, parameters);
       const { rows: [form] } = await client.query(`SELECT id FROM trinity.registration_forms
         WHERE edition_game_id = $1 AND version = $2 AND privacy_notice_id = $3 AND rulebook_version = $4
         AND rulebook_key = $5 AND fee_lkr = $6 AND bank_instructions = $7 AND min_starters = $8 AND max_starters = $8
-        AND min_substitutes = 0 AND max_substitutes = $9 AND field_definitions = '{}'::jsonb`, parameters);
+        AND min_substitutes = 0 AND max_substitutes = $9 AND field_definitions = $10::jsonb`, parameters);
       if (!form) throw new Error(`The ${game.game} form changed. Use a new formVersion.`);
       if (game.pdf) {
         const fileParams = [game.rulebookKey, game.pdf];
