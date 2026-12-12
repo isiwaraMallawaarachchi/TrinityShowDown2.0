@@ -12,6 +12,7 @@ import { receivedUpload, recordClientUpload, uploadField } from './registration-
 
 const FORM_SELECT = `
   SELECT eg.id AS edition_game_id, g.slug, eg.registration_opens_at, eg.registration_closes_at,
+         coalesce(e.public_registration_closes_at, eg.registration_closes_at) AS public_registration_closes_at,
          f.id AS form_id, f.min_starters, f.max_starters, f.min_substitutes, f.max_substitutes,
          f.fee_lkr, f.bank_instructions, f.rulebook_version, f.rulebook_key, f.field_definitions, n.version AS privacy_version,
          EXISTS (SELECT 1 FROM trinity.media m WHERE m.key = f.rulebook_key AND m.registration_id IS NULL) AS has_rulebook,
@@ -169,7 +170,8 @@ export function publicRoutes(db, config) {
   let activeUploads = 0;
   router.get('/event', async (_req, res) => {
     const [edition, forms, institutions, teams] = await Promise.all([
-      db.query(`SELECT event_starts_at AS "startsAt", event_ends_at AS "endsAt", venue
+      db.query(`SELECT event_starts_at AS "startsAt", event_ends_at AS "endsAt", venue,
+        public_registration_closes_at AS "registrationClosesAt"
         FROM trinity.editions WHERE slug = $1`, [config.edition]),
       db.query(`${FORM_SELECT} LEFT JOIN trinity.registration_forms f ON f.id = eg.active_form_id
         ${FORM_NOTICE} WHERE e.slug = $1 ORDER BY eg.display_order`, [config.edition]),
@@ -188,7 +190,7 @@ export function publicRoutes(db, config) {
       games.set(form.slug, {
         open: Boolean(config.registrationEnabled && form.in_window && hasRulebook && supported(form) &&
           (config.acceptAnyUniversity || institutions.rows.length)),
-        opensAt: form.registration_opens_at, closesAt: form.registration_closes_at,
+        opensAt: form.registration_opens_at, closesAt: form.public_registration_closes_at,
         formId: form.form_id, starters: supported(form) ? form.max_starters : null, substitutes: supported(form) ? form.max_substitutes : null,
         fee: form.fee_lkr, bankInstructions: form.bank_instructions,
         rulebookUrl: rulebookNotice ? null : rulebook?.rulebookUrl ?? null,

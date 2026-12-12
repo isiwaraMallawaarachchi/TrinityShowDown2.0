@@ -18,6 +18,7 @@ async function fixture(t, upgrade = true) {
     await db.exec(await readFile(new URL('../../database/migrations/' + name, import.meta.url), 'utf8'));
   }
   if (upgrade) await db.exec(await migration());
+  await db.exec(await readFile(new URL('../../database/migrations/005_public_registration_deadline.sql', import.meta.url), 'utf8'));
   const { rows: [{ id: institution }] } = await db.query("INSERT INTO trinity.institutions(name) VALUES ('Test University') RETURNING id");
   const { rows: [{ id: organizer }] } = await db.query(`INSERT INTO trinity.organizers(email, display_name, password_hash)
     VALUES ('reviewer@example.com', 'Test organizer', 'unused-test-hash') RETURNING id`);
@@ -180,8 +181,7 @@ test('competing approvals retain one team per game and claims cannot name a diff
   assert.equal((await f.db.query("SELECT count(*)::int AS count FROM trinity.registrations WHERE status = 'approved'")).rows[0].count, 3);
 });
 
-test('captain and organizer APIs allow overlapping submissions and enforce approval conflicts in all four games', async t => {
-  const f = await fixture(t);
+async function captainApi(t, f) {
   const apiDb = { query: f.db.query.bind(f.db), connect: async () => ({ query: f.db.query.bind(f.db), release() {} }) };
   const config = { edition: 'trinity-showdown', registrationEnabled: true, receiptEmailEnabled: false,
     allowedOrigins: [], registrationLog() {} };
@@ -221,6 +221,12 @@ test('captain and organizer APIs allow overlapping submissions and enforce appro
     }
     return fetch(origin + '/api/public/registrations/' + game, { method: 'POST', headers: { Origin: origin }, body: data });
   };
+  return { origin, post, decision, cookie };
+}
+
+test('captain and organizer APIs allow overlapping submissions and enforce approval conflicts in all four games', async t => {
+  const f = await fixture(t);
+  const { origin, post, decision, cookie } = await captainApi(t, f);
   const approved = [];
   for (const game of Object.keys(gameSizes)) {
     const references = [];
@@ -251,4 +257,42 @@ test('captain and organizer APIs allow overlapping submissions and enforce appro
   }
   const published = await (await fetch(origin + '/api/public/event')).json();
   assert.deepEqual(published.teams.map(team => team.id).sort(), approved.sort());
+});
+
+test('only COD Mobile and PUBG accept new entries after the public deadline, then close at their own cutoff', async t => {
+  const f = await fixture(t);
+  await f.db.exec('RESET ROLE');
+  await f.db.exec(`UPDATE trinity.editions SET public_registration_closes_at = now() - interval '1 hour';
+    UPDATE trinity.edition_games eg SET registration_opens_at = now() - interval '2 hours',
+      registration_closes_at = CASE WHEN g.slug IN ('cod-mobile', 'pubg-mobile')
+        THEN now() + interval '1 hour' ELSE now() - interval '1 hour' END
+    FROM trinity.games g WHERE g.id = eg.game_id`);
+  await f.db.exec('SET ROLE eligibility_api');
+  const { origin, post } = await captainApi(t, f);
+  const event = await (await fetch(origin + '/api/public/event')).json();
+  assert.ok(Date.parse(event.edition.registrationClosesAt) < Date.now());
+  for (const game of Object.keys(gameSizes)) {
+    const allowed = ['cod-mobile', 'pubg-mobile'].includes(game);
+    assert.equal(event.games[game].open, allowed);
+    assert.equal(event.games[game].closesAt, event.edition.registrationClosesAt);
+    const response = await post(game);
+    assert.equal(response.status, allowed ? 201 : 409, await response.clone().text());
+    if (!allowed) {
+      assert.match((await response.json()).error, /Registration is closed/);
+      await assert.rejects(f.submit(f.entry(game)), { code: '55000' });
+    } else await response.arrayBuffer();
+  }
+  await f.db.exec('RESET ROLE');
+  await f.db.exec("UPDATE trinity.edition_games SET registration_closes_at = now() - interval '1 second'");
+  await f.db.exec('SET ROLE eligibility_api');
+  const closed = await (await fetch(origin + '/api/public/event')).json();
+  for (const game of ['cod-mobile', 'pubg-mobile']) {
+    assert.equal(closed.games[game].open, false);
+    assert.equal(closed.games[game].closesAt, event.edition.registrationClosesAt);
+    const response = await post(game);
+    assert.equal(response.status, 409);
+    assert.match((await response.json()).error, /Registration is closed/);
+    await assert.rejects(f.submit(f.entry(game)), { code: '55000' });
+  }
+  assert.equal((await f.db.query('SELECT count(*)::int AS count FROM trinity.registrations')).rows[0].count, 2);
 });
