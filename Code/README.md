@@ -29,6 +29,7 @@ psql -h 127.0.0.1 -U trinity_owner -d trinity -X -v ON_ERROR_STOP=1 -f database/
 psql -h 127.0.0.1 -U trinity_owner -d trinity -X -v ON_ERROR_STOP=1 -f database/migrations/002_media.sql
 psql -h 127.0.0.1 -U trinity_owner -d trinity -X -v ON_ERROR_STOP=1 -f database/migrations/003_team_players.sql
 psql -h 127.0.0.1 -U trinity_owner -d trinity -X -v ON_ERROR_STOP=1 -f database/migrations/004_player_claims_per_game.sql
+psql -h 127.0.0.1 -U trinity_owner -d trinity -X -v ON_ERROR_STOP=1 -f database/migrations/005_public_registration_deadline.sql
 psql -h 127.0.0.1 -U trinity_owner -d trinity -X -v ON_ERROR_STOP=1 -v runtime_role=trinity_api -f database/grant_runtime.sql
 ```
 
@@ -48,6 +49,7 @@ Open [the site](http://127.0.0.1:3000/) or [the organizer page](http://127.0.0.1
 - Set `TRINITY_BOOTSTRAP_PASSWORD` in your terminal to a private password of 12–128 characters. Run `npm --prefix backend run organizers -- bootstrap admin@example.org "Organizer name"` once, then clear the environment variable.
 - Copy [the edition example](backend/edition.example.json) to `backend/edition.local.json`. Use `cod-mobile`, `pubg-mobile`, `mlbb` or `clash-of-clans` for game IDs and include `+05:30` in Sri Lanka registration timestamps. Set `rulebookVersion` to select a bundled PDF for `trinity-showdown`. Use version `2` for COD Mobile and Mobile Legends and `1` for the other games. For a custom PDF up to 10 MiB, set `rulebookFile` relative to the edition JSON. Set `bankInstructions` only to override the edition’s default bank details.
 - In a separate terminal, set `DATABASE_URL` to the owner connection and run `npm --prefix backend run edition -- ./edition.local.json`. Clear that variable afterward. Express uses the runtime login in `backend/.env`.
+- The edition's `registrationClosesAt` is the public deadline and default closing time. An individual game's `registrationClosesAt` can override its acceptance cutoff without changing public deadline labels.
 - Use `REGISTRATION_ANY_UNIVERSITY=true` for both edition setup and Express to let teams enter any university. On an existing database, rerun the app grants with the owner login first.
 - Configure `SMTP_URL` and `RECEIPT_FROM` and test a dummy entry and receipt on a staging database. Set `RECEIPT_EMAIL_ENABLED=false` to pause sending and keep receipts queued. To open registration on the live site, set `REGISTRATION_ENABLED=true` and restart Express.
 

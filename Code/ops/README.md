@@ -35,6 +35,8 @@ For an existing database, back it up and apply [migration 003](../database/migra
 
 For existing installations, apply [migration 004](../database/migrations/004_player_claims_per_game.sql) with the database owner before deploying the per-game approval checks. It preserves registration and review states, retains player claims only for approved teams, and is safe to run again. Conflicting existing approvals abort the migration without changing statuses. A code deployment alone does not change this database rule.
 
+Apply [migration 005](../database/migrations/005_public_registration_deadline.sql) before deploying public deadline support. Run [the closing-time update](../database/extend_registration_deadline.sql) to set the published deadline and game acceptance cutoffs. These scripts do not change registrations, review states or uploads.
+
 ## Registration diagnostics
 
 Watch upload events in the server's SSH terminal, or find an attempt using the support reference shown in the form's error:
