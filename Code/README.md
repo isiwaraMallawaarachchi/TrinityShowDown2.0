@@ -65,4 +65,6 @@ After deploying the Mobile Legends version 2 PDF, run [its publishing script](da
 
 After deploying the COD Mobile version 2 PDF, run [its publishing script](database/publish_codm_rulebook_v2.sql) with the database owner login to switch the active form.
 
+To enable PUBG registration for all participants, deploy the app and run [the PUBG form publisher](database/publish_pubg_open_registration.sql) with the database owner. It creates a new PUBG form and privacy notice, preserving old entries and the other games. In edition JSON, use `registrationProfile: "pubg-open-v1"`, 4 starters, 2 substitutes and a new `formVersion` for PUBG. Leave university blank for an Open team; its university name is stored as null. Every included PUBG player needs an ID/NIC number, front and back images, phone and address.
+
 See the [hosting guide](ops/README.md) to deploy the app.
