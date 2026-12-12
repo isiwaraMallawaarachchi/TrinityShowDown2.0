@@ -327,7 +327,7 @@ export function publicRoutes(db, config) {
       const status = ['23505', '55000', '22023'].includes(error.code) ? 409
         : error instanceof multer.MulterError ? 400 : error.status ?? 500;
       trace?.failure(error, status);
-      if (error.code === '23505') throw new HttpError(409, 'One or more players already have an active registration for this edition.');
+      if (error.code === '23505') throw new HttpError(409, 'One or more players already belong to an approved team for this game.');
       if (error.code === '55000') throw new HttpError(409, 'Registration is closed for this game.');
       if (error.code === '22023') throw new HttpError(409, 'The form changed or this request was already used with different details.');
       if (error instanceof multer.MulterError) throw new HttpError(400, 'Check that each required upload is present and no larger than 5 MB.');

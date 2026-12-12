@@ -33,6 +33,8 @@ Check **Deploy to Azure** in the Actions run. The release script restores the pr
 
 For an existing database, back it up and apply [migration 003](../database/migrations/003_team_players.sql) with the database owner as part of deploying the release that uses `trinity.team_players`. Schedule the migration and release together during maintenance so the previous backend stops serving requests before the table names change. Rolling back to a release that uses the previous database names also requires restoring a compatible database.
 
+For existing installations, apply [migration 004](../database/migrations/004_player_claims_per_game.sql) with the database owner before deploying the per-game approval checks. It preserves registration and review states, retains player claims only for approved teams, and is safe to run again. Conflicting existing approvals abort the migration without changing statuses. A code deployment alone does not change this database rule.
+
 ## Registration diagnostics
 
 Watch upload events in the server's SSH terminal, or find an attempt using the support reference shown in the form's error:

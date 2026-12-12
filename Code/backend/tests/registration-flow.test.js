@@ -71,7 +71,7 @@ test('bundled rulebooks can be downloaded before registration is configured', as
 test('captain and organizer APIs share durable, private submissions and publish only approved teams', async t => {
   const db = await PGlite.create();
   t.after(() => db.close());
-  for (const file of ['001_initial.sql', '002_media.sql', '003_team_players.sql']) {
+  for (const file of ['001_initial.sql', '002_media.sql', '003_team_players.sql', '004_player_claims_per_game.sql']) {
     await db.exec(await readFile(new URL('../../database/migrations/' + file, import.meta.url), 'utf8'));
   }
   const { rows: [{ id: university }] } = await db.query("INSERT INTO trinity.institutions(name) VALUES ('Test University') RETURNING id");
@@ -220,7 +220,6 @@ test('captain and organizer APIs share durable, private submissions and publish 
   const { reference } = await submitted.json();
   const retry = await request('public/registrations/cod-mobile', { body: data });
   assert.equal((await retry.json()).reference, reference);
-  assert.equal((await request('public/registrations/pubg-mobile', { body: team('pubg-mobile') })).status, 409);
   assert.deepEqual((await (await request('public/event')).json()).teams, []);
   assert.equal((await request(`public/teams/${reference}/logo`)).status, 404);
   assert.equal((await request(`organizer/registrations/${reference}/images/proof`)).status, 401);

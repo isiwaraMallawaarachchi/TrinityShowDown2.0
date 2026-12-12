@@ -223,6 +223,7 @@ function RegistrationForm({ game, settings, institutions }) {
         </div>}
       </div>}
       <PaymentDetails gameId={game.id} settings={settings} rules={rules} />
+      <p className="entry-help">You can enter multiple games, but belong to only one approved team per game. Pending submissions do not reserve players.</p>
       <div className="entry-grid">
         <TextField label="Team name" name="teamName" maxLength={100} />
         {settings?.formId && institutions.length ? <label className="entry-field">
