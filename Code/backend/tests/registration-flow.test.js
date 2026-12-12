@@ -389,7 +389,7 @@ test('captain and organizer APIs share durable, private submissions and publish 
 
     const updated = await (await request('public/event')).json();
     for (const game of Object.keys(before.games)) {
-      assert.equal(updated.games[game].closesAt, '2026-12-12T18:29:00.000Z');
+      assert.equal(updated.games[game].closesAt, '2026-12-13T18:29:00.000Z');
       assert.deepEqual(
         { ...updated.games[game], closesAt: before.games[game].closesAt, open: before.games[game].open },
         before.games[game],
