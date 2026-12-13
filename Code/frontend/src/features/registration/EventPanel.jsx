@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { isPubgOpenRegistration, pubgOpenRegistrationProfile, requiresTownHallLevel, townHallLevelPattern, trinityBankDetails, trinityBankInstructions } from '../../../../shared/registration-rules.mjs';
-import { perPersonFee, registrationFeeLabel, reviewRegistration, teamRules, playerSlots, teamSizeSummary } from './registration.js';
+import { perPersonFee, registrationFeeLabel, registrationStatusLabel, reviewRegistration, teamRules, playerSlots, teamSizeSummary } from './registration.js';
 import DownloadIcon from '../../shared/DownloadIcon.jsx';
 import { AmbientField } from '../../shared/motion.jsx';
 import { submitRegistration } from '../../shared/api.js';
@@ -323,7 +323,7 @@ export default function RegistrationPortal({ game, settings, institutions = [], 
         <h2 id="registration-panel-title">{game.name}</h2>
         <p className="entry-team-size">{settings?.starters ? teamSizeSummary(game.id, settings) : teamSizeSummary(game.id)}
           {!settings?.starters && teamRules[game.id].provisional && ' · Provisional team size'}</p>
-        <p className="entry-status" id="registration-status">{settings?.open ? 'Registration is open.' : 'Registration submissions aren’t open.'}</p>
+        <p className="entry-status" id="registration-status">{registrationStatusLabel(settings)}</p>
         <RegistrationForm key={game.id + ':' + (settings?.formId ?? 'preview')} game={game}
           settings={settings} institutions={institutions} />
       </div>
