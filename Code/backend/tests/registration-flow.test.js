@@ -380,6 +380,9 @@ test('captain and organizer APIs share durable, private submissions and publish 
   }
 
   await t.test('game closing times can differ without changing public deadline labels or saved registrations', async () => {
+    await db.exec('RESET ROLE');
+    await db.exec("UPDATE trinity.edition_games SET registration_opens_at = '2026-11-16T00:00:00+05:30'::timestamptz");
+    await db.exec('SET ROLE trinity_test_api');
     const before = await (await request('public/event')).json();
     const extend = await readFile(new URL('../../database/extend_registration_deadline.sql', import.meta.url), 'utf8');
     const savedBefore = (await db.query('SELECT * FROM trinity.registrations ORDER BY id')).rows;
@@ -400,7 +403,7 @@ test('captain and organizer APIs share durable, private submissions and publish 
     const actual = await db.query(`SELECT g.slug, eg.registration_closes_at FROM trinity.edition_games eg
       JOIN trinity.games g ON g.id = eg.game_id`);
     for (const row of actual.rows) {
-      const day = ['cod-mobile', 'pubg-mobile'].includes(row.slug) ? '13' : '12';
+      const day = ['cod-mobile', 'pubg-mobile', 'clash-of-clans'].includes(row.slug) ? '15' : '12';
       assert.equal(new Date(row.registration_closes_at).toISOString(), `2026-12-${day}T18:29:00.000Z`);
     }
     assert.deepEqual((await db.query('SELECT * FROM trinity.registrations ORDER BY id')).rows, savedBefore);

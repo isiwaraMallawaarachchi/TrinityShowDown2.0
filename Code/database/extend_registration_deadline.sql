@@ -7,7 +7,7 @@ WHERE slug = 'trinity-showdown';
 
 UPDATE trinity.edition_games AS eg
 SET registration_closes_at = CASE
-    WHEN g.slug IN ('cod-mobile', 'pubg-mobile') THEN '2026-12-13T23:59:00+05:30'::timestamptz
+    WHEN g.slug IN ('cod-mobile', 'pubg-mobile', 'clash-of-clans') THEN '2026-12-15T23:59:00+05:30'::timestamptz
     ELSE '2026-12-12T23:59:00+05:30'::timestamptz
 END
 FROM trinity.editions AS e, trinity.games AS g

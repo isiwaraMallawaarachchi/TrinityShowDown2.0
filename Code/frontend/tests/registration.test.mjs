@@ -1,7 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reviewRegistration, teamRules, playerSlots } from '../src/features/registration/registration.js';
+import { registrationStatusLabel, reviewRegistration, teamRules, playerSlots } from '../src/features/registration/registration.js';
 import { pubgOpenRegistrationProfile, supportedRegistrationFields } from '../../shared/registration-rules.mjs';
+
+test('registration notices follow the published deadline even when submissions are still accepted', () => {
+  const closesAt = '2026-12-12T23:59:00+05:30';
+  const cutoff = Date.parse(closesAt);
+  assert.equal(registrationStatusLabel({ open: true, closesAt }, cutoff - 1), 'Registration is open.');
+  for (const now of [cutoff, cutoff + 86400000, cutoff + 3 * 86400000]) {
+    assert.equal(registrationStatusLabel({ open: true, closesAt }, now), 'Registration is closed.');
+    assert.equal(registrationStatusLabel({ open: false, closesAt }, now), 'Registration is closed.');
+  }
+  assert.equal(registrationStatusLabel(undefined, cutoff), 'Registration is closed.');
+});
 
 test('each portal includes the leader in its starter count and offers optional substitutes', () => {
   for (const [id, starters, substitutes] of [['cod-mobile', 5, 1], ['pubg-mobile', 4, 2], ['mlbb', 5, 2], ['clash-of-clans', 5, 1]]) {

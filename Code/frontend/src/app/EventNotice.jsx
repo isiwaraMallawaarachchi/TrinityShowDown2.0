@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { event } from '../content/event.js';
-import { formatEventClock, formatEventDate } from '../shared/countdown.js';
+import { countdownAt, deadlineTime, formatEventClock, formatEventDate } from '../shared/countdown.js';
 import './event-notice.css';
 
 const arrangements = [
@@ -15,6 +15,7 @@ export default function EventNotice({ open, onClose, deadline = event.registrati
   const [pageSize, setPageSize] = useState(4);
   const [page, setPage] = useState(0);
   const pages = Math.ceil(arrangements.length / pageSize);
+  const registrationClosed = countdownAt(deadlineTime(deadline), Date.now()).state === 'closed';
 
   useEffect(() => {
     const compact = matchMedia('(max-width: 599px), (max-height: 560px), (max-width: 699px) and (max-height: 640px)');
@@ -63,7 +64,7 @@ export default function EventNotice({ open, onClose, deadline = event.registrati
       we decided to conduct the <strong>group stage of all games entirely online.</strong>
     </p>
     <div className="event-notice-deadline">
-      <span>Register by</span>
+      <span>{registrationClosed ? 'Registration closed' : 'Register by'}</span>
       <time dateTime={deadline}>
         {formatEventDate(deadline)} · {formatEventClock(deadline)}
       </time>

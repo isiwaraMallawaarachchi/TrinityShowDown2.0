@@ -259,12 +259,12 @@ test('captain and organizer APIs allow overlapping submissions and enforce appro
   assert.deepEqual(published.teams.map(team => team.id).sort(), approved.sort());
 });
 
-test('only COD Mobile and PUBG accept new entries after the public deadline, then close at their own cutoff', async t => {
+test('COD Mobile, PUBG and CoC accept entries after the public deadline while MLBB stays closed, then stop at their own cutoff', async t => {
   const f = await fixture(t);
   await f.db.exec('RESET ROLE');
   await f.db.exec(`UPDATE trinity.editions SET public_registration_closes_at = now() - interval '1 hour';
     UPDATE trinity.edition_games eg SET registration_opens_at = now() - interval '2 hours',
-      registration_closes_at = CASE WHEN g.slug IN ('cod-mobile', 'pubg-mobile')
+      registration_closes_at = CASE WHEN g.slug IN ('cod-mobile', 'pubg-mobile', 'clash-of-clans')
         THEN now() + interval '1 hour' ELSE now() - interval '1 hour' END
     FROM trinity.games g WHERE g.id = eg.game_id`);
   await f.db.exec('SET ROLE eligibility_api');
@@ -272,7 +272,7 @@ test('only COD Mobile and PUBG accept new entries after the public deadline, the
   const event = await (await fetch(origin + '/api/public/event')).json();
   assert.ok(Date.parse(event.edition.registrationClosesAt) < Date.now());
   for (const game of Object.keys(gameSizes)) {
-    const allowed = ['cod-mobile', 'pubg-mobile'].includes(game);
+    const allowed = ['cod-mobile', 'pubg-mobile', 'clash-of-clans'].includes(game);
     assert.equal(event.games[game].open, allowed);
     assert.equal(event.games[game].closesAt, event.edition.registrationClosesAt);
     const response = await post(game);
@@ -286,7 +286,7 @@ test('only COD Mobile and PUBG accept new entries after the public deadline, the
   await f.db.exec("UPDATE trinity.edition_games SET registration_closes_at = now() - interval '1 second'");
   await f.db.exec('SET ROLE eligibility_api');
   const closed = await (await fetch(origin + '/api/public/event')).json();
-  for (const game of ['cod-mobile', 'pubg-mobile']) {
+  for (const game of ['cod-mobile', 'pubg-mobile', 'clash-of-clans']) {
     assert.equal(closed.games[game].open, false);
     assert.equal(closed.games[game].closesAt, event.edition.registrationClosesAt);
     const response = await post(game);
@@ -294,5 +294,5 @@ test('only COD Mobile and PUBG accept new entries after the public deadline, the
     assert.match((await response.json()).error, /Registration is closed/);
     await assert.rejects(f.submit(f.entry(game)), { code: '55000' });
   }
-  assert.equal((await f.db.query('SELECT count(*)::int AS count FROM trinity.registrations')).rows[0].count, 2);
+  assert.equal((await f.db.query('SELECT count(*)::int AS count FROM trinity.registrations')).rows[0].count, 3);
 });

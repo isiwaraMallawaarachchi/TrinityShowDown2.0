@@ -1,4 +1,11 @@
 import { isPubgOpenRegistration, parseTownHallLevel, pubgOpenTeamName } from '../../../../shared/registration-rules.mjs';
+import { deadlineTime } from '../../shared/countdown.js';
+
+export function registrationStatusLabel(settings, now = Date.now()) {
+  const publishedDeadline = deadlineTime(settings?.closesAt);
+  return settings?.open && publishedDeadline !== null && now < publishedDeadline
+    ? 'Registration is open.' : 'Registration is closed.';
+}
 
 export const teamRules = {
   'cod-mobile': { starters: 5, substitutes: 1 },
