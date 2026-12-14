@@ -6,15 +6,12 @@
 .clock-digits dd { font: 400 clamp(31px, 5.5vw, 59px)/1 var(--display); font-variant-numeric: tabular-nums; }
 .clock-digits dt { color: var(--muted); font-size: 9px; letter-spacing: .13em; text-transform: uppercase; }
 .tournament-guide {
-  --guide-glow-depth: clamp(180px, 42svh, 420px);
   --section-landing: max(104px, calc(env(safe-area-inset-top) + 88px));
   position: relative;
   z-index: 9;
   isolation: isolate;
   color: var(--ink);
-  background:
-    radial-gradient(ellipse 72% var(--guide-glow-depth) at 50% var(--guide-glow-depth), var(--page-glow), transparent),
-    var(--paper);
+  background: var(--paper);
 }
 .tournament-guide::before {
   content: '';
@@ -25,7 +22,7 @@
   background: linear-gradient(to bottom, transparent, var(--paper) 95%);
   pointer-events: none;
 }
-.guide-section, .registration-inner, .footer-inner { width: min(100% - clamp(36px, 12vw, 176px), 1120px); margin-inline: auto; }
+.guide-section, .prize-hero, .registration-inner, .footer-inner { width: min(100% - clamp(36px, 12vw, 176px), 1120px); margin-inline: auto; }
 .guide-section {
   --section-heading-inset: clamp(68px, 9vw, 124px);
   padding-block: var(--section-heading-inset) clamp(68px, 9vw, 124px);
@@ -36,7 +33,12 @@
   outline: none;
 }
 .guide-section + .guide-section { border-top: 1px solid var(--rule); }
-.guide-prizes { --section-heading-inset: max(var(--section-landing), clamp(104px, 12vw, 162px)); }
+.guide-prizes {
+  --section-heading-inset: max(var(--section-landing), clamp(104px, 12vw, 162px));
+  width: 100%;
+  position: relative;
+  isolation: isolate;
+}
 .guide-heading { text-align: center; margin: 0 auto clamp(31px, 5vw, 59px); max-width: 870px; }
 .guide-heading h2 {
   margin: 0; font: 400 clamp(39px, 6.2vw, 82px)/1.03 var(--display);
@@ -74,11 +76,36 @@
 .host-marks-compact .host-mark { border: 0; padding: 0; border-radius: 0; background: none; }
 .host-marks-compact .host-mora img { height: 36px; width: 41px; }
 .host-marks-compact .host-rotaract img { height: 29px; width: 105px; }
+.prize-atmosphere {
+  position: absolute; z-index: -1; inset: 0;
+  overflow: clip; pointer-events: none;
+  --prize-play: paused;
+  mask-image: linear-gradient(transparent, #000 20% 78%, transparent);
+}
+.prize-atmosphere[data-active="true"] { --prize-play: running; }
+.prize-atmosphere::before {
+  content: ''; position: absolute; inset: 0;
+  /* Fade to transparent inside every edge of the full-width section. */
+  background: radial-gradient(ellipse 70% 70% at 50% 50%,
+    color-mix(in srgb, var(--palette-soft) 42%, transparent) 0%,
+    color-mix(in srgb, var(--palette-mid) 30%, transparent) 42%,
+    transparent 70%);
+}
+.prize-waves { position: absolute; inset: 0; width: 100%; height: 100%; }
+.prize-waves path { stroke: var(--accent); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .16; }
+.prize-waves path:nth-child(2) { opacity: .09; }
+.prize-waves path:nth-child(3) { opacity: .05; }
+@media (prefers-reduced-motion: no-preference) {
+  .prize-waves { animation: prize-wave-drift 22s ease-in-out -6s infinite alternate var(--prize-play); }
+}
+@keyframes prize-wave-drift {
+  from { transform: translate3d(0, 8px, 0); }
+  to { transform: translate3d(0, -12px, 0); }
+}
 .prize-hero {
   position: relative;
   display: grid; grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr);
   align-items: center; gap: clamp(20px, 5vw, 70px);
-  margin-bottom: clamp(20px, 4vw, 55px);
 }
 .victory-stage {
   position: relative; isolation: isolate;
@@ -88,10 +115,6 @@
   pointer-events: none;
 }
 .victory-stage[data-active="true"] { --confetti-play: running; }
-.victory-stage::before {
-  content: ''; position: absolute; z-index: -1; inset: -10% 0 0;
-  background: radial-gradient(ellipse 55% 51% at 50% 53%, var(--page-glow), transparent 100%);
-}
 .victory-cup {
   position: absolute; left: 50%; bottom: 17%;
   width: 61%; height: auto; transform: translateX(-50%);
@@ -145,23 +168,18 @@
   78% { opacity: .65; }
   100% { opacity: 0; transform: translate3d(var(--confetti-drift), var(--confetti-drop), 0) rotate(calc(var(--confetti-angle) + 270deg)) rotateY(640deg); }
 }
-.prize-hero-copy { min-width: 0; }
+.prize-hero-copy { min-width: 0; container-type: inline-size; }
 .guide-prizes .guide-heading { margin: 0 0 12px; text-align: left; }
 .guide-prizes .guide-heading h2 { color: inherit; font-size: clamp(21px, 3.1vw, 39px); letter-spacing: .035em; }
 .grand-prize {
   margin: 0;
   color: var(--accent);
-  font: 400 clamp(42px, 7.7vw, 105px)/.99 var(--display);
-  text-wrap: balance;
+  font: 400 clamp(36px, 6vw, 94px)/1.05 var(--display);
+  font-size: clamp(36px, 15cqi, 94px);
+  white-space: nowrap;
 }
-.prize-breakdown { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-block: 1px solid var(--rule); }
-.prize-breakdown > div {
-  display: flex; flex-direction: column; gap: 8px; min-width: 0;
-  padding: clamp(14px, 3vw, 30px) clamp(10px, 2vw, 23px); text-align: center;
-}
-.prize-breakdown > div + div { border-left: 1px solid var(--rule); }
-.prize-breakdown dt { color: var(--muted); font-size: clamp(12px, 1.3vw, 15px); font-weight: 750; }
-.prize-breakdown dd { order: -1; color: var(--ink); font: 400 clamp(19px, 2.6vw, 34px)/1.1 var(--display); text-wrap: balance; }
+.prize-tagline { margin: 24px 0 0; color: var(--ink); font-size: 17px; font-weight: 750; line-height: 1.4; }
+.prize-actions { display: flex; flex-wrap: wrap; gap: 12px 26px; margin-top: 17px; }
 .guide-section.guide-timeline {
   --section-heading-inset: clamp(36px, 6vw, 78px);
   padding-block-end: clamp(30px, 5vw, 66px);
@@ -583,9 +601,6 @@ a.rulebook-card .rulebook-status { color: var(--accent); }
   .timeline-connector::after { transform-origin: top; }
 }
 @media (max-width: 760px) {
-  .prize-breakdown { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .prize-breakdown > div:nth-child(odd) { border-left: 0; }
-  .prize-breakdown > div:nth-child(n + 3) { border-top: 1px solid var(--rule); }
   .game-details { grid-template-columns: minmax(0,1fr); }
   .registration-portals { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .footer-inner { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -599,6 +614,7 @@ a.rulebook-card .rulebook-status { color: var(--accent); }
   }
   .victory-stage { width: min(100%, 420px); --confetti-drop: clamp(195px, 68vw, 380px); }
   .guide-prizes .guide-heading { text-align: center; }
+  .prize-actions { justify-content: center; }
   .rulebooks { grid-template-columns: minmax(0, 1fr); }
   .site-footer { scroll-margin-top: 69px; }
 }

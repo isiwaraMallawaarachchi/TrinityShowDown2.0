@@ -135,10 +135,17 @@ const victoryConfetti = Array.from({ length: 26 }, (_, index) => {
   };
 });
 
-function PrizePool({ active, reduced }) {
+function PrizePool({ active, reduced, onNavigate }) {
   const stage = useRef(null);
   const visible = useInView(stage, active && !reduced);
   return <section className="guide-section guide-prizes" id="prize-pool" tabIndex={-1} aria-labelledby="prize-pool-title">
+    <div className="prize-atmosphere" data-active={visible} aria-hidden="true">
+      <svg className="prize-waves" viewBox="0 0 1120 620" preserveAspectRatio="none" fill="none">
+        <path d="M-80 450C190 630 540 240 1200 410" />
+        <path d="M-80 480C240 660 580 280 1200 440" />
+        <path d="M-80 510C290 690 620 320 1200 470" />
+      </svg>
+    </div>
     <div className="prize-hero">
       <div ref={stage} className="victory-stage" data-active={visible} aria-hidden="true">
         <div className="victory-plinth"><span /><span /><span /></div>
@@ -150,14 +157,13 @@ function PrizePool({ active, reduced }) {
       <div className="prize-hero-copy">
         <SectionHeading id="prize-pool-title" title="Grand prize pool" />
         <p className="grand-prize">{event.prizePool}</p>
+        <p className="prize-tagline">{games.length} games. One showdown.</p>
+        <div className="prize-actions">
+          <a className="guide-link" href="#games" onClick={(e) => { e.preventDefault(); onNavigate('games'); }}>Explore games <span aria-hidden="true">↗</span></a>
+          <a className="guide-link" href="#teams" onClick={(e) => { e.preventDefault(); onNavigate('teams'); }}>Meet the teams <span aria-hidden="true">↗</span></a>
+        </div>
       </div>
     </div>
-    <dl className="prize-breakdown" aria-label="Prize pools by game">
-      {games.map((game) => <div key={game.id}>
-        <dt>{game.name}</dt>
-        <dd>{game.prizePool}</dd>
-      </div>)}
-    </dl>
   </section>;
 }
 
@@ -527,7 +533,7 @@ export default function TournamentGuide({ guideRef, active, selectedGame, onGame
   const privacyUrl = Object.values(gameSettings ?? {}).find(settings => settings.privacyUrl)?.privacyUrl;
   return <div className="tournament-guide" ref={guideRef}>
     <AmbientField scene="guide" active={active} />
-    <PrizePool active={active} reduced={reduced} />
+    <PrizePool active={active} reduced={reduced} onNavigate={onNavigate} />
     <TournamentTimeline reduced={reduced} schedule={schedule} />
     <GameDetails selected={selectedGame} onSelect={onGame} onNavigate={onNavigate}
       gameSettings={gameSettings} publishedTeams={eventData?.teams} />
