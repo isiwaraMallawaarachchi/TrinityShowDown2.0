@@ -7,7 +7,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import sharp from 'sharp';
-import { unzipSync, strFromU8 } from 'fflate';
 import { createApp } from '../src/app.js';
 import { hashPassword } from '../src/auth.js';
 import { startReceipts } from '../src/receipts.js';
@@ -338,43 +337,28 @@ test('captain and organizer APIs share durable, private submissions and publish 
     assert.equal(approval.status, 200);
     const savedBefore = (await db.query('SELECT id, status FROM trinity.registrations ORDER BY id')).rows;
     const auditBefore = (await db.query("SELECT count(*)::int AS count FROM trinity.organizer_audit WHERE action = 'export'")).rows[0].count;
-    for (const format of ['csv', 'xlsx']) {
-      assert.equal((await request(`organizer/registrations/teams.${format}`)).status, 401);
-      assert.equal((await request(`organizer/registrations/teams.${format}?game=unknown`, { authenticated: true })).status, 400);
-      assert.equal((await request(`organizer/registrations/teams.${format}?game=mlbb&game=pubg-mobile`, { authenticated: true })).status, 400);
+    const path = 'organizer/registrations/teams.csv';
+    assert.equal((await request(path)).status, 401);
+    for (const filter of ['unknown', 'MLBB', 'mlbb&game=pubg-mobile', 'cod-mobile&game=']) {
+      assert.equal((await request(path + '?game=' + filter, { authenticated: true })).status, 400);
     }
-    const report = await request('organizer/registrations/teams.xlsx', { authenticated: true });
-    assert.equal(report.status, 200, await report.clone().text());
-    assert.match(report.headers.get('content-type'), /spreadsheetml.sheet/);
-    assert.match(report.headers.get('content-disposition'), /trinity-all-games-teams.xlsx/);
+    const report = await request(path, { authenticated: true });
+    assert.equal(report.status, 200);
+    assert.match(report.headers.get('content-type'), /text\/csv/);
+    assert.match(report.headers.get('content-disposition'), /trinity-all-games-teams\.csv/);
     assert.equal(report.headers.get('cache-control'), 'no-store');
-    const files = unzipSync(new Uint8Array(await report.arrayBuffer()));
-    const xml = name => strFromU8(files[name]);
-    const workbook = xml('xl/workbook.xml');
-    for (const name of ['COD Mobile', 'PUBG Mobile', 'Mobile Legends', 'Clash of Clans']) assert.ok(workbook.includes(name));
-    const shared = xml('xl/sharedStrings.xml');
-    for (const value of ['Submitted', 'Approved', 'Rejected', 'Test review', 'Test Organizer', '✓ Verified', '☐ Not verified']) {
-      assert.ok(shared.includes(value), value);
+    const csv = await report.text();
+    assert.equal(csv.trimEnd().split('\r\n').length, savedBefore.length + 1);
+    for (const [id, status] of [[reference, 'Rejected'], [pubgReference, 'Approved'], [cocReference, 'Submitted']]) {
+      const row = csv.split('\r\n').find(line => line.startsWith('"' + id + '"'));
+      assert.ok(row?.includes('"' + status + '"'));
+      assert.ok(row.includes(origin + `/api/organizer/registrations/${id}/images/proof`));
     }
-    assert.ok(!shared.includes('captain@example.com'));
-    assert.ok(!shared.includes('University ID'));
-    assert.equal(Object.keys(files).filter(name => /^xl\/media\//.test(name)).length, 3);
-    for (const number of [1, 2, 4]) {
-      const sheet = xml(`xl/worksheets/sheet${number}.xml`);
-      assert.match(sheet, /<dataValidations count="2">/);
-      assert.match(sheet, /sqref="C7:C7"/);
-      assert.match(sheet, /Submitted,Approved,Rejected/);
-      assert.match(sheet, /<autoFilter ref="B6:K7"/);
-      assert.match(sheet, /ySplit="6"/);
-      assert.match(sheet, /HYPERLINK\(/);
-      assert.ok(!sheet.includes('Preview unavailable'));
-    }
-    assert.ok(xml('xl/worksheets/sheet1.xml').includes(origin + `/api/organizer/registrations/${reference}/images/proof`));
-    assert.ok(!xml('xl/worksheets/sheet2.xml').includes(reference));
-    const sheet3 = xml('xl/worksheets/sheet3.xml');
-    assert.ok(!sheet3.includes('<dataValidations'));
-    assert.match(shared, /No registrations for this game/);
-    const filtered = await request('organizer/registrations/teams.csv?game=cod-mobile', { authenticated: true });
+    assert.ok(csv.includes('Test Organizer'));
+    assert.ok(csv.includes('☐ Not verified'));
+    assert.ok(!csv.includes('captain@example.com'));
+    assert.ok(!csv.includes('University ID'));
+    const filtered = await request(path + '?game=cod-mobile', { authenticated: true });
     assert.equal(filtered.status, 200);
     const lines = (await filtered.text()).trimEnd().split('\r\n');
     assert.equal(lines.length, 2, 'one row per team, rather than one per player');
@@ -383,7 +367,7 @@ test('captain and organizer APIs share durable, private submissions and publish 
     assert.deepEqual((await db.query('SELECT id, status FROM trinity.registrations ORDER BY id')).rows, savedBefore);
     assert.equal((await db.query("SELECT count(*)::int AS count FROM trinity.organizer_audit WHERE action = 'export'")).rows[0].count, auditBefore + 2);
     assert.equal((await request(detailsPath + '/images/proof')).status, 401);
-    const limited = await request('organizer/registrations/teams.xlsx', { authenticated: true });
+    const limited = await request(path, { authenticated: true });
     assert.equal(limited.status, 429);
     assert.match((await limited.json()).error, /wait a minute/);
   });

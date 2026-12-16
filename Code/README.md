@@ -57,9 +57,9 @@ Open [the site](http://127.0.0.1:3000/) or [the organizer page](http://127.0.0.1
 
 Express serves both browser apps and the API on one origin. PostgreSQL stores registrations and their uploads. Run `npm --prefix frontend test` and `npm --prefix backend test` from `Code`.
 
-In the organizer workspace, use **Team payment reports** to download Excel or CSV for one game or all four. Reports contain one row per team and include every submission status, payment verification, rejection reason, reviewer and review time. Excel separates games into sheets and includes bill previews, status/payment dropdowns, filters and frozen headers. CSV links to the original bills. Original bill links require organizer sign-in; previews do not alter the stored uploads. Editing a downloaded spreadsheet does not update the website. The existing **Full player CSV** remains available and also includes rejection reasons and payment verification.
+In the organizer workspace, use **Team payment reports** to download a CSV for one game or all four. Each team has one row with its review status, payment verification, rejection reason, reviewer, review time and a link to the original payment bill. Bill links require organizer sign-in. **Full player CSV** remains available for player-level details.
 
-The authenticated report endpoints are `/api/organizer/registrations/teams.xlsx` and `/api/organizer/registrations/teams.csv`, with an optional `game` query parameter. Exports are audited and limited to six requests per minute per IP. This feature needs the updated backend dependencies (`npm --prefix backend ci`) and no database migration.
+The authenticated endpoint `/api/organizer/registrations/teams.csv` accepts an optional `game` query parameter. Exports are audited and limited to six requests per minute per IP.
 
 Players can enter multiple games, with one approved team per game. Captains, starters and substitutes use the same university and student ID checks. Pending entries do not reserve players. Submissions check approved teams, and approval reserves every player atomically; a conflict leaves the entry pending. Rejection releases only that team's claims.
 
