@@ -3,6 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import { authRoutes, issueInvite, requireOrganizer } from './auth.js';
 import { email, HttpError, isUuid, sendMedia, statuses, text } from './http.js';
 import { isPubgOpenRegistration } from '../../shared/registration-rules.mjs';
+import { csvCell, registrationExportRoutes, reviewColumns, reviewJoin } from './registration-exports.js';
 
 const REGISTRATIONS = `
   FROM trinity.registrations r JOIN trinity.edition_games eg ON eg.id = r.edition_game_id
@@ -35,16 +36,11 @@ function playerData(player, id) {
   return { ...rest, fields, images };
 }
 
-function csvCell(value) {
-  let cell = String(value ?? '');
-  if (/^[\s\uFEFF]*[=+\-@]|^[\t\r\n]/.test(cell)) cell = "'" + cell;
-  return '"' + cell.replaceAll('"', '""') + '"';
-}
-
 export function organizerRoutes(db, config) {
   const router = Router();
   router.use(authRoutes(db, config));
   router.use(requireOrganizer(db));
+  router.use(registrationExportRoutes(db, config));
   router.get('/me', (req, res) => res.json({ name: req.organizer.name, email: req.organizer.email }));
   router.post('/invites', rateLimit({ windowMs: 60 * 60_000, limit: 20 }), async (req, res) => {
     const token = await issueInvite(db, req.organizer.id, email(req.body?.email));
@@ -65,10 +61,10 @@ export function organizerRoutes(db, config) {
   });
 
   router.get('/registrations/export.csv', async (req, res) => {
-    const { rows } = await db.query(`SELECT ${ENTRY}, ${PLAYER_COLUMNS} ${REGISTRATIONS} ${PLAYER_JOINS}
+    const { rows } = await db.query(`SELECT ${ENTRY}, ${PLAYER_COLUMNS}, ${reviewColumns} ${REGISTRATIONS} ${PLAYER_JOINS} ${reviewJoin}
       WHERE e.slug = $1 ORDER BY r.submitted_at DESC, r.id, p.position`, [config.edition]);
     await db.query("INSERT INTO trinity.organizer_audit (organizer_id, action) VALUES ($1, 'export')", [req.organizer.id]);
-    const headers = ['Reference', 'Game', 'Team', 'Status', 'Submitted at', 'Captain', 'Captain email', 'Captain phone',
+    const headers = ['Reference', 'Game', 'Team', 'Status', 'Rejection reason', 'Payment verified at approval', 'Submitted at', 'Captain', 'Captain email', 'Captain phone',
       'Form version', 'Rulebook version', 'Privacy version', 'Team fields', 'Logo', 'Payment proof', 'Position',
       'Player', 'University', 'University ID', 'Role', 'Is captain', 'In-game ID', 'In-game name', 'Player phone',
       'ID front', 'ID back', 'Portrait', 'Player fields', 'Town Hall level'];
@@ -82,7 +78,8 @@ export function organizerRoutes(db, config) {
       const player = playerData({
         position: row.position, player_fields: row.player_fields,
       }, row.id);
-      return [row.id, row.game_name, row.team_name, row.status, new Date(row.submitted_at).toISOString(),
+      return [row.id, row.game_name, row.team_name, row.status,
+        row.status === 'rejected' ? row.rejection_reason : '', row.payment_verified, new Date(row.submitted_at).toISOString(),
         row.captain_name, row.captain_email, row.captain_phone, row.form_version, row.rulebook_version,
         row.privacy_version, JSON.stringify(row.entry_fields), link(imageUrl(row.id, 'logo')),
         link(imageUrl(row.id, 'proof')), row.position, row.full_name, row.university, row.student_number,
