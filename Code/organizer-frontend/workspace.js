@@ -121,9 +121,8 @@ get('open-invite').addEventListener('click', () => get('invite-dialog').showModa
 get('export-form').addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.currentTarget;
-  const format = event.submitter?.value === 'csv' ? 'csv' : 'xlsx';
   const game = get('export-game').value;
-  const label = (event.submitter ?? form.querySelector('button')).querySelector('.export-button-label');
+  const label = form.querySelector('.export-button-label');
   const originalLabel = label.textContent;
   const controls = [...form.querySelectorAll('button, select')];
   controls.forEach(control => { control.disabled = true; });
@@ -132,7 +131,7 @@ get('export-form').addEventListener('submit', async event => {
   notify('', 'export-notice');
   try {
     const query = new URLSearchParams({ game });
-    const response = await fetch(`${origin}/registrations/teams.${format}?${query}`);
+    const response = await fetch(`${origin}/registrations/teams.csv?${query}`);
     if (!response.ok) {
       if (response.status === 401) showSignIn();
       const body = await response.json().catch(() => null);
@@ -143,7 +142,7 @@ get('export-form').addEventListener('submit', async event => {
     const url = URL.createObjectURL(file);
     const link = element('a');
     link.href = url;
-    link.download = `trinity-${game || 'all-games'}-teams.${format}`;
+    link.download = `trinity-${game || 'all-games'}-teams.csv`;
     document.body.append(link);
     link.click();
     link.remove();
