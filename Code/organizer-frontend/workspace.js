@@ -42,6 +42,7 @@ function showSignIn(accepting = false) {
   get('invite-link').value = '';
   get('invite-result').hidden = true;
   notify('', 'invite-notice');
+  notify('', 'export-notice');
 }
 
 async function showWorkspace(user) {
@@ -117,6 +118,44 @@ withForm(get('invite'), async values => {
   if (get('invite-dialog').open) get('invite-link').select();
 }, message => notify(message, get('invite-dialog').open ? 'invite-notice' : 'notice'));
 get('open-invite').addEventListener('click', () => get('invite-dialog').showModal());
+get('export-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const format = event.submitter?.value === 'csv' ? 'csv' : 'xlsx';
+  const game = get('export-game').value;
+  const label = (event.submitter ?? form.querySelector('button')).querySelector('.export-button-label');
+  const originalLabel = label.textContent;
+  const controls = [...form.querySelectorAll('button, select')];
+  controls.forEach(control => { control.disabled = true; });
+  get('team-export').setAttribute('aria-busy', 'true');
+  label.textContent = 'Preparing…';
+  notify('', 'export-notice');
+  try {
+    const query = new URLSearchParams({ game });
+    const response = await fetch(`${origin}/registrations/teams.${format}?${query}`);
+    if (!response.ok) {
+      if (response.status === 401) showSignIn();
+      const body = await response.json().catch(() => null);
+      throw new Error(body?.error ?? 'The report could not be downloaded. Please try again.');
+    }
+    const file = await response.blob();
+    if (!signedIn) return;
+    const url = URL.createObjectURL(file);
+    const link = element('a');
+    link.href = url;
+    link.download = `trinity-${game || 'all-games'}-teams.${format}`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (error) {
+    notify(error.message, signedIn ? 'export-notice' : 'notice');
+  } finally {
+    controls.forEach(control => { control.disabled = false; });
+    label.textContent = originalLabel;
+    get('team-export').removeAttribute('aria-busy');
+  }
+});
 get('logout').addEventListener('click', async () => {
   try {
     await api('/logout', {});
