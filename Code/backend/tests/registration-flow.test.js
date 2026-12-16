@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import sharp from 'sharp';
+import { unzipSync, strFromU8 } from 'fflate';
 import { createApp } from '../src/app.js';
 import { hashPassword } from '../src/auth.js';
 import { startReceipts } from '../src/receipts.js';
@@ -289,7 +290,9 @@ test('captain and organizer APIs share durable, private submissions and publish 
   assert.deepEqual((await (await request('public/event')).json()).teams, []);
   assert.equal((await request(`public/teams/${reference}/logo`)).status, 404);
   assert.equal((await request(detailsPath + '/images/proof', { authenticated: true })).status, 200);
-  assert.equal((await request('public/registrations/pubg-mobile', { body: team('pubg-mobile') })).status, 201);
+  const pubgSubmission = await request('public/registrations/pubg-mobile', { body: team('pubg-mobile') });
+  assert.equal(pubgSubmission.status, 201);
+  const { reference: pubgReference } = await pubgSubmission.json();
 
   config.acceptAnyUniversity = true;
   config.receiptEmailEnabled = false;
@@ -328,9 +331,68 @@ test('captain and organizer APIs share durable, private submissions and publish 
   assert.equal((await db.query('SELECT count(*)::int AS count FROM trinity.institutions')).rows[0].count, 2);
   config.acceptAnyUniversity = false;
 
+  await t.test('team reports separate games, include every review state and keep payment bills private', async () => {
+    const approval = await request(`organizer/registrations/${pubgReference}/decision`, {
+      authenticated: true, json: { expectedStatus: 'submitted', decision: 'approved', paymentVerified: true },
+    });
+    assert.equal(approval.status, 200);
+    const savedBefore = (await db.query('SELECT id, status FROM trinity.registrations ORDER BY id')).rows;
+    const auditBefore = (await db.query("SELECT count(*)::int AS count FROM trinity.organizer_audit WHERE action = 'export'")).rows[0].count;
+    for (const format of ['csv', 'xlsx']) {
+      assert.equal((await request(`organizer/registrations/teams.${format}`)).status, 401);
+      assert.equal((await request(`organizer/registrations/teams.${format}?game=unknown`, { authenticated: true })).status, 400);
+      assert.equal((await request(`organizer/registrations/teams.${format}?game=mlbb&game=pubg-mobile`, { authenticated: true })).status, 400);
+    }
+    const report = await request('organizer/registrations/teams.xlsx', { authenticated: true });
+    assert.equal(report.status, 200, await report.clone().text());
+    assert.match(report.headers.get('content-type'), /spreadsheetml.sheet/);
+    assert.match(report.headers.get('content-disposition'), /trinity-all-games-teams.xlsx/);
+    assert.equal(report.headers.get('cache-control'), 'no-store');
+    const files = unzipSync(new Uint8Array(await report.arrayBuffer()));
+    const xml = name => strFromU8(files[name]);
+    const workbook = xml('xl/workbook.xml');
+    for (const name of ['COD Mobile', 'PUBG Mobile', 'Mobile Legends', 'Clash of Clans']) assert.ok(workbook.includes(name));
+    const shared = xml('xl/sharedStrings.xml');
+    for (const value of ['Submitted', 'Approved', 'Rejected', 'Test review', 'Test Organizer', '✓ Verified', '☐ Not verified']) {
+      assert.ok(shared.includes(value), value);
+    }
+    assert.ok(!shared.includes('captain@example.com'));
+    assert.ok(!shared.includes('University ID'));
+    assert.equal(Object.keys(files).filter(name => /^xl\/media\//.test(name)).length, 3);
+    for (const number of [1, 2, 4]) {
+      const sheet = xml(`xl/worksheets/sheet${number}.xml`);
+      assert.match(sheet, /<dataValidations count="2">/);
+      assert.match(sheet, /sqref="C7:C7"/);
+      assert.match(sheet, /Submitted,Approved,Rejected/);
+      assert.match(sheet, /<autoFilter ref="B6:K7"/);
+      assert.match(sheet, /ySplit="6"/);
+      assert.match(sheet, /HYPERLINK\(/);
+      assert.ok(!sheet.includes('Preview unavailable'));
+    }
+    assert.ok(xml('xl/worksheets/sheet1.xml').includes(origin + `/api/organizer/registrations/${reference}/images/proof`));
+    assert.ok(!xml('xl/worksheets/sheet2.xml').includes(reference));
+    const sheet3 = xml('xl/worksheets/sheet3.xml');
+    assert.ok(!sheet3.includes('<dataValidations'));
+    assert.match(shared, /No registrations for this game/);
+    const filtered = await request('organizer/registrations/teams.csv?game=cod-mobile', { authenticated: true });
+    assert.equal(filtered.status, 200);
+    const lines = (await filtered.text()).trimEnd().split('\r\n');
+    assert.equal(lines.length, 2, 'one row per team, rather than one per player');
+    assert.match(lines[1], /"'=Synthetic team","Rejected","✓ Verified","Test review"/);
+    assert.ok(lines[1].includes(origin + `/api/organizer/registrations/${reference}/images/proof`));
+    assert.deepEqual((await db.query('SELECT id, status FROM trinity.registrations ORDER BY id')).rows, savedBefore);
+    assert.equal((await db.query("SELECT count(*)::int AS count FROM trinity.organizer_audit WHERE action = 'export'")).rows[0].count, auditBefore + 2);
+    assert.equal((await request(detailsPath + '/images/proof')).status, 401);
+    const limited = await request('organizer/registrations/teams.xlsx', { authenticated: true });
+    assert.equal(limited.status, 429);
+    assert.match((await limited.json()).error, /wait a minute/);
+  });
+
   const exported = await request('organizer/registrations/export.csv', { authenticated: true });
   const csv = await exported.text();
   assert.match(csv, /"'=Synthetic team"/);
+  assert.match(csv, /"Rejection reason","Payment verified at approval"/);
+  assert.match(csv, /"rejected","Test review","true"/);
   const [csvHeader, ...csvRows] = csv.split('\r\n');
   assert.match(csvHeader, /,"Town Hall level"$/);
   assert.deepEqual(csvRows.filter(row => row.startsWith('"' + cocReference + '"'))
@@ -352,7 +414,7 @@ test('captain and organizer APIs share durable, private submissions and publish 
   await db.exec('SET ROLE trinity_test_api');
   assert.equal((await request('public/registrations/cod-mobile', { body: team('cod-mobile') })).status, 409);
   assert.equal((await (await request('public/registrations/cod-mobile', { body: data })).json()).reference, reference);
-  assert.equal((await db.query("SELECT count(*)::int AS count FROM trinity.organizer_audit WHERE organizer_id = $1 AND action = 'export'", [organizer])).rows[0].count, 1);
+  assert.equal((await db.query("SELECT count(*)::int AS count FROM trinity.organizer_audit WHERE organizer_id = $1 AND action = 'export'", [organizer])).rows[0].count, 3);
 
   const sink = await localMailSink();
   const mail = {
